@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project02/app/app.dart';
 import 'package:project02/app/app_shell.dart';
 import 'package:project02/features/auth/sign_in_screen.dart';
+import 'package:project02/features/workouts/exercise_edit_screen.dart';
 import 'package:project02/features/workouts/log_screen.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
@@ -28,8 +29,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutEditScreen), findsOneWidget);
 
+    await tester.tap(find.text('Save Workout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a duration greater than zero.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), '30');
+    await tester.tap(find.text('Add Exercise'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExerciseEditScreen), findsOneWidget);
+
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.byType(WorkoutEditScreen), findsOneWidget);
+
+    await tester.tap(find.text('Save Workout'));
+    await tester.pumpAndSettle();
     expect(find.byType(LogScreen), findsOneWidget);
+    expect(find.text('30 min'), findsOneWidget);
+
+    await tester.tap(find.text('Feed').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('30 min'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Workout'), findsOneWidget);
+    expect(find.text('30'), findsOneWidget);
   });
 }

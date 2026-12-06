@@ -27,10 +27,16 @@ class _AppShellState extends State<AppShell> {
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      // TODO: Show each feature screen and preserve its state across tab changes.
-      body: _selectedIndex == _logTabIndex
-          ? const LogScreen()
-          : Center(child: Text('$title is coming soon.')),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          for (final (index, destination) in _destinations.indexed)
+            if (index == _logTabIndex)
+              const LogScreen()
+            else
+              Center(child: Text('${destination.label} is coming soon.')),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
