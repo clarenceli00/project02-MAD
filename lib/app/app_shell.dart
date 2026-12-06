@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../features/workouts/log_screen.dart';
+
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -8,6 +10,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _logTabIndex = 1;
   static const _destinations = [
     NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
     NavigationDestination(icon: Icon(Icons.fitness_center), label: 'Log'),
@@ -25,7 +28,9 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       // TODO: Show each feature screen and preserve its state across tab changes.
-      body: Center(child: Text('$title is coming soon.')),
+      body: _selectedIndex == _logTabIndex
+          ? const LogScreen()
+          : Center(child: Text('$title is coming soon.')),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {

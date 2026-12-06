@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project02/app/app.dart';
 import 'package:project02/app/app_shell.dart';
 import 'package:project02/features/auth/sign_in_screen.dart';
+import 'package:project02/features/workouts/log_screen.dart';
+import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
   testWidgets('Sign-in preview opens the home tabs with empty fields', (
@@ -20,6 +22,14 @@ void main() {
 
     await tester.tap(find.text('Log'));
     await tester.pumpAndSettle();
-    expect(find.text('Log is coming soon.'), findsOneWidget);
+    expect(find.byType(LogScreen), findsOneWidget);
+
+    await tester.tap(find.text('New Workout'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutEditScreen), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(LogScreen), findsOneWidget);
   });
 }

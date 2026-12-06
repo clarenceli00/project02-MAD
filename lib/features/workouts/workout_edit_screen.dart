@@ -1,2 +1,12 @@
-// TODO: Keep an editable workout draft with its date, duration, and exercise list.
-// Open Exercise Edit to add or update entries. Validate and save the complete draft through WorkoutRepository.
+import 'package:flutter/material.dart';
+
+class WorkoutEditScreen extends StatelessWidget {
+  const WorkoutEditScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // TODO: Show the draft date, duration, and exercise list.
+    // TODO: Open Exercise Edit, then validate and save through WorkoutRepository.
+    return Scaffold(appBar: AppBar(title: const Text('New Workout')));
+  }
+}
