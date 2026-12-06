@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'register_screen.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -108,12 +109,12 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 24),
                     FilledButton(onPressed: _submit, child: Text(action)),
                     TextButton(
-                      onPressed: _toggleMode,
-                      child: Text(
-                        _isSigningUp
-                            ? 'Already have an account? Sign in'
-                            : 'Create an account',
-                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                        );
+                      },
+                      child: const Text('Create an account'),
                     ),
                   ],
                 ),
