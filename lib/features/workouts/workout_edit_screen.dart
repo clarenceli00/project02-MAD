@@ -18,6 +18,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
   late DateTime _date;
   late final TextEditingController _durationController;
   late final List<WorkoutExercise> _exercises;
+  bool _showExerciseError = false;
 
   @override
   void initState() {
@@ -67,8 +68,11 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
 
   void _saveWorkout() {
     if (!_formKey.currentState!.validate()) return;
+    if (_exercises.isEmpty) {
+      setState(() => _showExerciseError = true);
+      return;
+    }
 
-    // TODO: Require an exercise once Exercise Edit can return one.
     Navigator.of(context).pop(
       Workout(
         performedAt: _date,
@@ -117,11 +121,24 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
               const SizedBox(height: 24),
               Text('Exercises', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
-              if (_exercises.isEmpty) const Text('No exercises added yet.'),
+              if (_exercises.isEmpty)
+                Text(
+                  _showExerciseError
+                      ? 'Add at least one exercise to save the workout.'
+                      : 'No exercises added yet.',
+                  style: _showExerciseError
+                      ? TextStyle(color: Theme.of(context).colorScheme.error)
+                      : null,
+                ),
               for (final (index, exercise) in _exercises.indexed)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(exercise.name),
+                  subtitle: Text(
+                    exercise.sets.length == 1
+                        ? '1 set'
+                        : '${exercise.sets.length} sets',
+                  ),
                   onTap: () => _editExercise(index),
                   trailing: IconButton(
                     tooltip: 'Remove ${exercise.name}',

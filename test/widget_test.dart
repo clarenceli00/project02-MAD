@@ -38,10 +38,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ExerciseEditScreen), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.enterText(find.byType(TextFormField).at(0), 'Bench Press');
+    await tester.enterText(find.byType(TextFormField).at(1), '8');
+    await tester.enterText(find.byType(TextFormField).at(2), '135');
+    await tester.ensureVisible(find.text('Done'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutEditScreen), findsOneWidget);
+    expect(find.text('Bench Press'), findsOneWidget);
+    expect(find.text('1 set'), findsOneWidget);
 
+    await tester.tap(find.text('Bench Press'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Exercise'), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(1), '10');
+    await tester.ensureVisible(find.text('Done'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Save Workout'));
     await tester.tap(find.text('Save Workout'));
     await tester.pumpAndSettle();
     expect(find.byType(LogScreen), findsOneWidget);
@@ -55,5 +71,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Edit Workout'), findsOneWidget);
     expect(find.text('30'), findsOneWidget);
+    await tester.tap(find.text('Bench Press'));
+    await tester.pumpAndSettle();
+    expect(find.text('10'), findsOneWidget);
   });
 }

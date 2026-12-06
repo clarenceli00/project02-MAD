@@ -13,9 +13,23 @@ class Workout {
 }
 
 class WorkoutExercise {
-  const WorkoutExercise({required this.name});
+  WorkoutExercise({required this.name, required Iterable<WorkoutSet> sets})
+    : sets = List.unmodifiable(sets);
 
   final String name;
+  final List<WorkoutSet> sets;
+}
 
-  // TODO: Add set data with reps, weight, and explicit units.
+enum WeightUnit { lb, kg }
+
+class WorkoutSet {
+  const WorkoutSet({
+    required this.reps,
+    required this.weight,
+    required this.unit,
+  });
+
+  final int reps;
+  final double weight;
+  final WeightUnit unit;
 }
