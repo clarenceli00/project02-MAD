@@ -3,9 +3,14 @@ import 'package:flutter/material.dart';
 import 'workout.dart';
 
 class ExerciseEditScreen extends StatefulWidget {
-  const ExerciseEditScreen({super.key, this.exercise});
+  const ExerciseEditScreen({
+    super.key,
+    this.exercise,
+    this.preferredWeightUnit = WeightUnit.lb,
+  });
 
   final WorkoutExercise? exercise;
+  final WeightUnit preferredWeightUnit;
 
   @override
   State<ExerciseEditScreen> createState() => _ExerciseEditScreenState();
@@ -28,7 +33,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           unit: set.unit,
         ),
     ];
-    if (_sets.isEmpty) _sets.add(_SetDraft());
+    if (_sets.isEmpty) _sets.add(_SetDraft(unit: widget.preferredWeightUnit));
   }
 
   void _finish() {
@@ -190,7 +195,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
 }
 
 class _SetDraft {
-  _SetDraft({this.reps = '', this.weight = '', this.unit = WeightUnit.lb});
+  _SetDraft({this.reps = '', this.weight = '', required this.unit});
 
   String reps;
   String weight;

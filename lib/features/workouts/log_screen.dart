@@ -4,7 +4,9 @@ import 'workout.dart';
 import 'workout_edit_screen.dart';
 
 class LogScreen extends StatefulWidget {
-  const LogScreen({super.key});
+  const LogScreen({super.key, this.preferredWeightUnit = WeightUnit.lb});
+
+  final WeightUnit preferredWeightUnit;
 
   @override
   State<LogScreen> createState() => _LogScreenState();
@@ -16,8 +18,10 @@ class _LogScreenState extends State<LogScreen> {
   Future<void> _openEditor([int? index]) async {
     final workout = await Navigator.of(context).push<Workout>(
       MaterialPageRoute<Workout>(
-        builder: (_) =>
-            WorkoutEditScreen(workout: index == null ? null : _workouts[index]),
+        builder: (_) => WorkoutEditScreen(
+          workout: index == null ? null : _workouts[index],
+          preferredWeightUnit: widget.preferredWeightUnit,
+        ),
       ),
     );
     if (!mounted || workout == null) return;

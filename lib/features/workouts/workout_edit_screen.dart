@@ -5,9 +5,14 @@ import 'exercise_edit_screen.dart';
 import 'workout.dart';
 
 class WorkoutEditScreen extends StatefulWidget {
-  const WorkoutEditScreen({super.key, this.workout});
+  const WorkoutEditScreen({
+    super.key,
+    this.workout,
+    this.preferredWeightUnit = WeightUnit.lb,
+  });
 
   final Workout? workout;
+  final WeightUnit preferredWeightUnit;
 
   @override
   State<WorkoutEditScreen> createState() => _WorkoutEditScreenState();
@@ -53,6 +58,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
       MaterialPageRoute<WorkoutExercise>(
         builder: (_) => ExerciseEditScreen(
           exercise: index == null ? null : _exercises[index],
+          preferredWeightUnit: widget.preferredWeightUnit,
         ),
       ),
     );

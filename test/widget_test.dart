@@ -5,9 +5,50 @@ import 'package:project02/app/app_shell.dart';
 import 'package:project02/features/auth/sign_in_screen.dart';
 import 'package:project02/features/workouts/exercise_edit_screen.dart';
 import 'package:project02/features/workouts/log_screen.dart';
+import 'package:project02/features/workouts/workout.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
+  testWidgets('Profile assigns a name and saves edits across tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AppShell()));
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(RegExp(r'^Beast \d{4}$')), findsOneWidget);
+    expect(find.text('Private'), findsOneWidget);
+
+    await tester.tap(find.text('Edit Profile'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '  Clarence  ');
+    final unitField = find.byType(DropdownButtonFormField<WeightUnit>);
+    await tester.ensureVisible(unitField);
+    await tester.tap(unitField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kilograms (kg)').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save Profile'));
+    await tester.tap(find.text('Save Profile'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Log'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Workout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add Exercise'));
+    await tester.pumpAndSettle();
+    expect(find.text('kg'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clarence'), findsOneWidget);
+  });
+
   testWidgets('Sign-in preview opens the home tabs with empty fields', (
     tester,
   ) async {
