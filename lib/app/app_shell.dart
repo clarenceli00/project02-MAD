@@ -1,2 +1,38 @@
-// TODO: Build the signed-in shell with Feed, Log, Challenges, Progress, and Profile tabs.
-// Open Feed by default, preserve each tab's state when switching, and open editors as separate routes.
+import 'package:flutter/material.dart';
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key});
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  static const _destinations = [
+    NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
+    NavigationDestination(icon: Icon(Icons.fitness_center), label: 'Log'),
+    NavigationDestination(icon: Icon(Icons.flag_outlined), label: 'Challenges'),
+    NavigationDestination(icon: Icon(Icons.show_chart), label: 'Progress'),
+    NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
+  ];
+
+  int _selectedIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _destinations[_selectedIndex].label;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      // TODO: Show each feature screen and preserve its state across tab changes.
+      body: Center(child: Text('$title is coming soon.')),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
+        },
+        destinations: _destinations,
+      ),
+    );
+  }
+}
