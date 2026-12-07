@@ -193,6 +193,21 @@ void main() {
     expect(find.byType(LogScreen), findsOneWidget);
     expect(find.text('30 min'), findsOneWidget);
 
+    await tester.tap(find.text('Challenges'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join Challenge'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 / 3 workouts'), findsOneWidget);
+    await tester.tap(find.text('Submit Workout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('30 min · Bench Press'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3 workouts'), findsOneWidget);
+    expect(
+      find.text('No eligible unsubmitted workouts in Log.'),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Progress'));
     await tester.pumpAndSettle();
     expect(find.text('Total · 1'), findsOneWidget);

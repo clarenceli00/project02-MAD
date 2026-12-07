@@ -1,15 +1,20 @@
 class Workout {
   Workout({
+    int? id,
     required this.performedAt,
     required this.durationMinutes,
     required Iterable<WorkoutExercise> exercises,
-  }) : exercises = List.unmodifiable(exercises);
+  }) : id = id ?? _nextId++,
+       exercises = List.unmodifiable(exercises);
 
+  static int _nextId = 1;
+
+  final int id;
   final DateTime performedAt;
   final int durationMinutes;
   final List<WorkoutExercise> exercises;
 
-  // TODO: Add stable identifiers and revision metadata for Firestore.
+  // TODO: Replace the session-only identifier and add revision metadata for Firestore.
 }
 
 class WorkoutExercise {

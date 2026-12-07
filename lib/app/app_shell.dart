@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../features/challenges/challenges_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/feed/share_workout_screen.dart';
 import '../features/feed/workout_post.dart';
@@ -21,6 +22,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   static const _feedTabIndex = 0;
   static const _logTabIndex = 1;
+  static const _challengesTabIndex = 2;
   static const _progressTabIndex = 3;
   static const _profileTabIndex = 4;
   static const _destinations = [
@@ -108,6 +110,8 @@ class _AppShellState extends State<AppShell> {
                 onNextWorkout: _openNextWorkout,
                 preferredWeightUnit: _preferredWeightUnit,
               )
+            else if (index == _challengesTabIndex)
+              ChallengesScreen(workouts: _workouts)
             else if (index == _progressTabIndex)
               ProgressScreen(
                 workouts: _workouts,

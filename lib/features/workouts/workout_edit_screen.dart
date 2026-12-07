@@ -88,6 +88,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
 
     Navigator.of(context).pop(
       Workout(
+        id: widget.workout?.id,
         performedAt: _date,
         durationMinutes: int.parse(_durationController.text),
         exercises: _exercises,
