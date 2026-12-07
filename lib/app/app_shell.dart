@@ -40,17 +40,34 @@ class _AppShellState extends State<AppShell> {
   final _workouts = <Workout>[];
   final _posts = <WorkoutPost>[];
 
+  void _deletePost(WorkoutPost post) {
+    if (!_posts.contains(post)) return;
+    setState(() => _posts.remove(post));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Post deleted.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              if (!mounted || _posts.contains(post)) return;
+              final index = _posts.indexWhere(
+                (other) => other.createdAt.isBefore(post.createdAt),
+              );
+              setState(
+                () => _posts.insert(index < 0 ? _posts.length : index, post),
+              );
+            },
+          ),
+        ),
+      );
+  }
+
   void _removePostPhoto(WorkoutPost post) {
     final index = _posts.indexOf(post);
-    if (index < 0) return;
-    final updated = post.withoutPhoto();
-    setState(() {
-      if (updated.hasContent) {
-        _posts[index] = updated;
-      } else {
-        _posts.removeAt(index);
-      }
-    });
+    if (index < 0 || post.photo == null || !post.hasTextContent) return;
+    setState(() => _posts[index] = post.withoutPhoto());
   }
 
   Future<void> _openNewPost() async {
@@ -118,6 +135,7 @@ class _AppShellState extends State<AppShell> {
               FeedScreen(
                 posts: _posts,
                 displayName: _displayName,
+                onDeletePost: _deletePost,
                 onRemovePhoto: _removePostPhoto,
               )
             else if (index == _logTabIndex)

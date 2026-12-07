@@ -15,6 +15,42 @@ import 'package:project02/features/workouts/workout.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
+  testWidgets('Post options let the viewer block and delete with undo', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AppShell()));
+
+    await tester.tap(find.byTooltip('Post options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Post'), findsNothing);
+    await tester.tap(find.text('Block User'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beast 4721'), findsNothing);
+    expect(find.text('No posts to show.'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beast 4721'), findsOneWidget);
+
+    await tester.tap(find.text('New Post'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'My update');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Share Post'));
+    await tester.tap(find.text('Share Post'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Post options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Block User'), findsNothing);
+    expect(find.text('Remove Photo'), findsNothing);
+    await tester.tap(find.text('Delete Post'));
+    await tester.pumpAndSettle();
+    expect(find.text('My update'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('My update'), findsOneWidget);
+  });
+
   testWidgets('Feed likes toggle and posted comments update the count', (
     tester,
   ) async {

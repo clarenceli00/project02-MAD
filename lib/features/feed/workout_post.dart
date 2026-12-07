@@ -67,11 +67,10 @@ class WorkoutPost {
   final WorkoutPhoto? photo;
   final WorkoutPostEngagement engagement;
 
-  bool get hasContent =>
-      caption.isNotEmpty ||
-      exercises.isNotEmpty ||
-      workoutSummary != null ||
-      photo != null;
+  bool get hasTextContent =>
+      caption.isNotEmpty || exercises.isNotEmpty || workoutSummary != null;
+
+  bool get hasContent => hasTextContent || photo != null;
 
   WorkoutPost withoutPhoto() => WorkoutPost(
     author: author,

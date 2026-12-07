@@ -9,11 +9,13 @@ class FeedScreen extends StatefulWidget {
     super.key,
     required this.posts,
     required this.displayName,
+    required this.onDeletePost,
     required this.onRemovePhoto,
   });
 
   final List<WorkoutPost> posts;
   final String displayName;
+  final ValueChanged<WorkoutPost> onDeletePost;
   final ValueChanged<WorkoutPost> onRemovePhoto;
 
   @override
@@ -21,6 +23,9 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
+  static const _sampleAuthor = 'Beast 4721';
+  bool _sampleAuthorBlocked = false;
+
   final _sampleEngagement = WorkoutPostEngagement(
     initialLikes: 4,
     comments: const [
@@ -47,6 +52,23 @@ class _FeedScreenState extends State<FeedScreen> {
     if (mounted) setState(() {});
   }
 
+  void _blockSampleAuthor() {
+    setState(() => _sampleAuthorBlocked = true);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('$_sampleAuthor blocked.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              if (mounted) setState(() => _sampleAuthorBlocked = false);
+            },
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     // TODO: Load a paginated feed with server-enforced audience permissions.
@@ -59,9 +81,11 @@ class _FeedScreenState extends State<FeedScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (widget.posts.isEmpty)
+              if (widget.posts.isEmpty && _sampleAuthorBlocked)
+                const Center(child: Text('No posts to show.')),
+              if (widget.posts.isEmpty && !_sampleAuthorBlocked)
                 WorkoutPostCard(
-                  author: 'Beast 4721',
+                  author: _sampleAuthor,
                   subtitle: 'Today · Sample post',
                   caption: 'Finally got all three sets at 135 lb.',
                   exercises: const [
@@ -71,14 +95,13 @@ class _FeedScreenState extends State<FeedScreen> {
                   engagement: _sampleEngagement,
                   onToggleLike: () => setState(_sampleEngagement.toggleLike),
                   onOpenComments: () => _openComments(_sampleEngagement),
-                  // TODO: Show the post actions available to the current user.
-                  actions: PopupMenuButton<String>(
+                  actions: PopupMenuButton<VoidCallback>(
                     tooltip: 'Post options',
-                    itemBuilder: (_) => const [
+                    onSelected: (action) => action(),
+                    itemBuilder: (_) => [
                       PopupMenuItem(
-                        value: 'block',
-                        enabled: false,
-                        child: Text('Block user'),
+                        value: _blockSampleAuthor,
+                        child: const Text('Block User'),
                       ),
                     ],
                   ),
@@ -98,22 +121,21 @@ class _FeedScreenState extends State<FeedScreen> {
                     engagement: post.engagement,
                     onToggleLike: () => setState(post.engagement.toggleLike),
                     onOpenComments: () => _openComments(post.engagement),
-                    actions: post.photo == null
-                        ? null
-                        : PopupMenuButton<String>(
-                            tooltip: 'Post options',
-                            onSelected: (_) => widget.onRemovePhoto(post),
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'remove-photo',
-                                child: Text(
-                                  post.withoutPhoto().hasContent
-                                      ? 'Remove Photo'
-                                      : 'Remove Photo Post',
-                                ),
-                              ),
-                            ],
+                    actions: PopupMenuButton<VoidCallback>(
+                      tooltip: 'Post options',
+                      onSelected: (action) => action(),
+                      itemBuilder: (_) => [
+                        if (post.photo != null && post.hasTextContent)
+                          PopupMenuItem(
+                            value: () => widget.onRemovePhoto(post),
+                            child: const Text('Remove Photo'),
                           ),
+                        PopupMenuItem(
+                          value: () => widget.onDeletePost(post),
+                          child: const Text('Delete Post'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
