@@ -40,6 +40,19 @@ class _AppShellState extends State<AppShell> {
   final _workouts = <Workout>[];
   final _posts = <WorkoutPost>[];
 
+  void _removePostPhoto(WorkoutPost post) {
+    final index = _posts.indexOf(post);
+    if (index < 0) return;
+    final updated = post.withoutPhoto();
+    setState(() {
+      if (updated.hasContent) {
+        _posts[index] = updated;
+      } else {
+        _posts.removeAt(index);
+      }
+    });
+  }
+
   Future<void> _openNewPost() async {
     final post = await Navigator.of(context).push<WorkoutPost>(
       MaterialPageRoute<WorkoutPost>(
@@ -102,7 +115,7 @@ class _AppShellState extends State<AppShell> {
         children: [
           for (final (index, destination) in _destinations.indexed)
             if (index == _feedTabIndex)
-              FeedScreen(posts: _posts)
+              FeedScreen(posts: _posts, onRemovePhoto: _removePostPhoto)
             else if (index == _logTabIndex)
               LogScreen(
                 workouts: _workouts,

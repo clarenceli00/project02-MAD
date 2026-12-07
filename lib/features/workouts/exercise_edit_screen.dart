@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../photos/photos_screen.dart';
+import '../photos/workout_photo.dart';
 import 'workout.dart';
 
 class ExerciseEditScreen extends StatefulWidget {
@@ -20,11 +22,13 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   final _formKey = GlobalKey<FormState>();
   late final List<_SetDraft> _sets;
   late String _name;
+  WorkoutPhoto? _photo;
 
   @override
   void initState() {
     super.initState();
     _name = widget.exercise?.name ?? '';
+    _photo = widget.exercise?.photo;
     _sets = [
       for (final set in widget.exercise?.sets ?? const <WorkoutSet>[])
         _SetDraft(
@@ -36,12 +40,21 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
     if (_sets.isEmpty) _sets.add(_SetDraft(unit: widget.preferredWeightUnit));
   }
 
+  Future<void> _openPhotos() async {
+    final selection = await Navigator.of(context).push<PhotoSelection>(
+      MaterialPageRoute(builder: (_) => PhotosScreen(initialPhoto: _photo)),
+    );
+    if (!mounted || selection == null) return;
+    setState(() => _photo = selection.photo);
+  }
+
   void _finish() {
     if (!_formKey.currentState!.validate()) return;
 
     Navigator.of(context).pop(
       WorkoutExercise(
         name: _name.trim(),
+        photo: _photo,
         sets: [
           for (final set in _sets)
             WorkoutSet(
@@ -182,7 +195,12 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
                   icon: const Icon(Icons.add),
                   label: const Text('Add Set'),
                 ),
-                // TODO: Add a Photos entry point.
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _openPhotos,
+                  icon: const Icon(Icons.photo_outlined),
+                  label: Text(_photo == null ? 'Add Photo' : 'Manage Photo'),
+                ),
                 const SizedBox(height: 12),
                 FilledButton(onPressed: _finish, child: const Text('Done')),
               ],

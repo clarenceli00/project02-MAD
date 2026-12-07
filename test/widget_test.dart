@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project02/app/app.dart';
@@ -5,6 +7,7 @@ import 'package:project02/app/app_shell.dart';
 import 'package:project02/features/auth/sign_in_screen.dart';
 import 'package:project02/features/feed/share_workout_screen.dart';
 import 'package:project02/features/feed/workout_post_card.dart';
+import 'package:project02/features/photos/workout_photo.dart';
 import 'package:project02/features/progress/workout_progress.dart';
 import 'package:project02/features/workouts/exercise_edit_screen.dart';
 import 'package:project02/features/workouts/log_screen.dart';
@@ -12,6 +15,67 @@ import 'package:project02/features/workouts/workout.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
+  testWidgets(
+    'A private workout photo appears only after explicit attachment',
+    (tester) async {
+      final photo = WorkoutPhoto(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AFB4oAKEAWnAhDHNAAAAAElFTkSuQmCC',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShareWorkoutScreen(
+            author: 'Clarence',
+            workouts: [
+              Workout(
+                performedAt: DateTime(2026, 12, 6),
+                durationMinutes: 30,
+                exercises: [
+                  WorkoutExercise(
+                    name: 'Squat',
+                    photo: photo,
+                    sets: const [
+                      WorkoutSet(reps: 8, weight: 20, unit: WeightUnit.kg),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      WorkoutPostCard preview() => tester.widget(find.byType(WorkoutPostCard));
+
+      await tester.tap(find.byType(DropdownButtonFormField<Workout>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Squat').last);
+      await tester.pumpAndSettle();
+      expect(preview().photo, isNull);
+
+      await tester.ensureVisible(find.text('Add Photo'));
+      await tester.tap(find.text('Add Photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Use Photo'));
+      await tester.tap(find.text('Use Photo'));
+      await tester.pumpAndSettle();
+      expect(preview().photo, same(photo));
+
+      await tester.ensureVisible(find.text('Manage Photo'));
+      await tester.tap(find.text('Manage Photo'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Remove Photo'));
+      await tester.tap(find.text('Remove Photo'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Use Photo'));
+      await tester.tap(find.text('Use Photo'));
+      await tester.pumpAndSettle();
+      expect(preview().photo, isNull);
+    },
+  );
+
   testWidgets('New Post preview only includes selected workout details', (
     tester,
   ) async {

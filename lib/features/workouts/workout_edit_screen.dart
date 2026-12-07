@@ -40,7 +40,12 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     _durationController = TextEditingController(
       text: workout?.durationMinutes.toString(),
     );
-    _exercises = [...?workout?.exercises];
+    _exercises = [
+      for (final exercise in workout?.exercises ?? const <WorkoutExercise>[])
+        widget.draft == null
+            ? exercise
+            : WorkoutExercise(name: exercise.name, sets: exercise.sets),
+    ];
   }
 
   @override

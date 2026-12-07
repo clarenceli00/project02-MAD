@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../photos/workout_photo.dart';
 import 'workout_post.dart';
 
 class WorkoutPostCard extends StatelessWidget {
@@ -10,6 +11,7 @@ class WorkoutPostCard extends StatelessWidget {
     required this.caption,
     this.exercises = const [],
     this.workoutSummary,
+    this.photo,
     this.engagement,
     this.actions,
   });
@@ -19,6 +21,7 @@ class WorkoutPostCard extends StatelessWidget {
   final String caption;
   final List<SharedExercise> exercises;
   final String? workoutSummary;
+  final WorkoutPhoto? photo;
   final ({int likes, int comments})? engagement;
   final Widget? actions;
 
@@ -65,7 +68,20 @@ class WorkoutPostCard extends StatelessWidget {
               const SizedBox(height: 16),
               Text(caption, style: theme.textTheme.bodyMedium),
             ],
-            // TODO: Display the workout photo if the author shared one.
+            if (photo case final WorkoutPhoto image) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: Image.memory(
+                    image.bytes,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Workout post photo',
+                  ),
+                ),
+              ),
+            ],
             if (exercises.isNotEmpty || summary != null) ...[
               const SizedBox(height: 12),
               DecoratedBox(

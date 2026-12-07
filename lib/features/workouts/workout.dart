@@ -1,3 +1,5 @@
+import '../photos/workout_photo.dart';
+
 class Workout {
   Workout({
     int? id,
@@ -18,11 +20,15 @@ class Workout {
 }
 
 class WorkoutExercise {
-  WorkoutExercise({required this.name, required Iterable<WorkoutSet> sets})
-    : sets = List.unmodifiable(sets);
+  WorkoutExercise({
+    required this.name,
+    required Iterable<WorkoutSet> sets,
+    this.photo,
+  }) : sets = List.unmodifiable(sets);
 
   final String name;
   final List<WorkoutSet> sets;
+  final WorkoutPhoto? photo;
 }
 
 enum WeightUnit { lb, kg }

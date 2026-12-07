@@ -1,3 +1,5 @@
+import '../photos/workout_photo.dart';
+
 enum PostAudience {
   onlyMe('Only me'),
   everyone('Everyone');
@@ -17,6 +19,7 @@ class WorkoutPost {
     required this.createdAt,
     required Iterable<SharedExercise> exercises,
     this.workoutSummary,
+    this.photo,
   }) : exercises = List.unmodifiable(exercises);
 
   final String author;
@@ -25,7 +28,20 @@ class WorkoutPost {
   final DateTime createdAt;
   final List<SharedExercise> exercises;
   final String? workoutSummary;
+  final WorkoutPhoto? photo;
 
   bool get hasContent =>
-      caption.isNotEmpty || exercises.isNotEmpty || workoutSummary != null;
+      caption.isNotEmpty ||
+      exercises.isNotEmpty ||
+      workoutSummary != null ||
+      photo != null;
+
+  WorkoutPost withoutPhoto() => WorkoutPost(
+    author: author,
+    caption: caption,
+    audience: audience,
+    createdAt: createdAt,
+    exercises: exercises,
+    workoutSummary: workoutSummary,
+  );
 }

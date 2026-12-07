@@ -4,9 +4,14 @@ import 'workout_post.dart';
 import 'workout_post_card.dart';
 
 class FeedScreen extends StatelessWidget {
-  const FeedScreen({super.key, required this.posts});
+  const FeedScreen({
+    super.key,
+    required this.posts,
+    required this.onRemovePhoto,
+  });
 
   final List<WorkoutPost> posts;
+  final ValueChanged<WorkoutPost> onRemovePhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +58,24 @@ class FeedScreen extends StatelessWidget {
                     caption: post.caption,
                     exercises: post.exercises,
                     workoutSummary: post.workoutSummary,
+                    photo: post.photo,
                     engagement: (likes: 0, comments: 0),
+                    actions: post.photo == null
+                        ? null
+                        : PopupMenuButton<String>(
+                            tooltip: 'Post options',
+                            onSelected: (_) => onRemovePhoto(post),
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'remove-photo',
+                                child: Text(
+                                  post.withoutPhoto().hasContent
+                                      ? 'Remove Photo'
+                                      : 'Remove Photo Post',
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
             ],

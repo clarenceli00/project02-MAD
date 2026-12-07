@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../photos/photos_screen.dart';
+import '../photos/workout_photo.dart';
 import '../workouts/workout.dart';
 import 'workout_post.dart';
 import 'workout_post_card.dart';
@@ -25,6 +27,7 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
   bool _includeExercises = false;
   bool _includeSets = false;
   bool _includeWeights = false;
+  WorkoutPhoto? _photo;
   PostAudience _audience = PostAudience.onlyMe;
 
   void _selectWorkout(Workout? workout) {
@@ -34,7 +37,27 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
       _includeExercises = false;
       _includeSets = false;
       _includeWeights = false;
+      _photo = null;
     });
+  }
+
+  Future<void> _openPhotos() async {
+    final selection = await Navigator.of(context).push<PhotoSelection>(
+      MaterialPageRoute(
+        builder: (_) => PhotosScreen(
+          initialPhoto: _photo,
+          forPost: true,
+          workoutPhotos: [
+            for (final exercise
+                in _workout?.exercises ?? const <WorkoutExercise>[])
+              if (exercise.photo case final WorkoutPhoto photo)
+                (exercise: exercise.name, photo: photo),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    setState(() => _photo = selection.photo);
   }
 
   String _setDetails(WorkoutExercise exercise) {
@@ -54,6 +77,7 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
       caption: _caption.trim(),
       audience: _audience,
       createdAt: DateTime.now(),
+      photo: _photo,
       exercises: [
         if (workout != null && _includeExercises)
           for (final exercise in workout.exercises)
@@ -171,6 +195,12 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                           : null,
                     ),
                   ],
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _openPhotos,
+                    icon: const Icon(Icons.photo_outlined),
+                    label: Text(_photo == null ? 'Add Photo' : 'Manage Photo'),
+                  ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<PostAudience>(
                     initialValue: _audience,
@@ -201,13 +231,14 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                     caption: post.caption,
                     exercises: post.exercises,
                     workoutSummary: post.workoutSummary,
+                    photo: post.photo,
                   ),
                   const SizedBox(height: 16),
                   if (!post.hasContent) ...[
                     const Text('Add a caption or include a workout detail.'),
                     const SizedBox(height: 8),
                   ],
-                  // TODO: Support optional photos and publish through the feed repository.
+                  // TODO: Publish approved media through the feed repository.
                   FilledButton(
                     onPressed: post.hasContent
                         ? () => Navigator.of(context).pop(_buildPost())

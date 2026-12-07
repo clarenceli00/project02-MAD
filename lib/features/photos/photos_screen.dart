@@ -1,2 +1,167 @@
-// TODO: Pick or capture a workout photo, then show a preview and upload progress.
-// Keep the original private and provide explicit sharing, unsharing, and deletion actions.
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'photo_picker.dart';
+import 'workout_photo.dart';
+
+typedef PhotoSelection = ({WorkoutPhoto? photo});
+
+class PhotosScreen extends StatefulWidget {
+  const PhotosScreen({
+    super.key,
+    this.initialPhoto,
+    this.forPost = false,
+    this.workoutPhotos = const [],
+  });
+
+  final WorkoutPhoto? initialPhoto;
+  final bool forPost;
+  final List<({String exercise, WorkoutPhoto photo})> workoutPhotos;
+
+  @override
+  State<PhotosScreen> createState() => _PhotosScreenState();
+}
+
+class _PhotosScreenState extends State<PhotosScreen> {
+  late WorkoutPhoto? _photo = widget.initialPhoto;
+  bool _loading = false;
+  String? _error;
+
+  Future<void> _pick({required bool useCamera}) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final photo = await PhotoPicker.pick(useCamera: useCamera);
+      if (mounted && photo != null) _select(photo);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _error = error.message ?? 'Couldn’t open that photo.');
+      }
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on Exception {
+      if (mounted) {
+        setState(() => _error = 'Couldn’t load the photo. Try another image.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _select(WorkoutPhoto? photo) {
+    setState(() {
+      _photo = photo;
+      _error = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final photo = _photo;
+    final canPick = PhotoPicker.isAvailable && !_loading;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Photos')),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(
+                  widget.forPost
+                      ? 'Use Photo adds this image to your post draft.'
+                      : 'Photos stay private in your workout log.',
+                ),
+                const SizedBox(height: 16),
+                if (photo == null)
+                  const Text('No photo selected.')
+                else ...[
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: Image.memory(
+                      photo.bytes,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Selected workout photo',
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _loading ? null : () => _select(null),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Remove Photo'),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                if (_loading) ...[
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Loading photo',
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_error case final String error)
+                  Text(error, style: TextStyle(color: theme.colorScheme.error)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: canPick ? () => _pick(useCamera: false) : null,
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Choose Photo'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: canPick ? () => _pick(useCamera: true) : null,
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: const Text('Take Photo'),
+                    ),
+                  ],
+                ),
+                if (!PhotoPicker.isAvailable) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Camera and gallery access are available on Android.',
+                  ),
+                ],
+                if (widget.workoutPhotos.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text('From this workout', style: theme.textTheme.titleMedium),
+                  for (final candidate in widget.workoutPhotos)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Image.memory(
+                        candidate.photo.bytes,
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                        excludeFromSemantics: true,
+                      ),
+                      title: Text(candidate.exercise),
+                      trailing: identical(candidate.photo, photo)
+                          ? const Icon(Icons.check)
+                          : null,
+                      onTap: _loading ? null : () => _select(candidate.photo),
+                    ),
+                ],
+                const SizedBox(height: 16),
+                // TODO: Upload owner-only originals to Firebase Storage.
+                FilledButton(
+                  onPressed: _loading
+                      ? null
+                      : () =>
+                            Navigator.of(context)
+                                .pop<PhotoSelection>((photo: photo)),
+                  child: Text(widget.forPost ? 'Use Photo' : 'Save Photo'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
