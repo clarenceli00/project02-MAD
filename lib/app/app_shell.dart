@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../features/feed/feed_screen.dart';
 import '../features/next_workout/next_workout_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/progress/progress_screen.dart';
@@ -14,6 +15,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _feedTabIndex = 0;
   static const _logTabIndex = 1;
   static const _progressTabIndex = 3;
   static const _profileTabIndex = 4;
@@ -25,7 +27,7 @@ class _AppShellState extends State<AppShell> {
     NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
   ];
 
-  int _selectedIndex = 0;
+  int _selectedIndex = _feedTabIndex;
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
   final _workouts = <Workout>[];
 
@@ -58,12 +60,34 @@ class _AppShellState extends State<AppShell> {
     final title = _destinations[_selectedIndex].label;
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (_selectedIndex == _feedTabIndex)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: TextButton.icon(
+                onPressed: () {
+                  // TODO: Open ShareWorkoutScreen with the user's saved workouts.
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Workout sharing is coming soon.'),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('New Post'),
+              ),
+            ),
+        ],
+      ),
       body: IndexedStack(
         index: _selectedIndex,
         children: [
           for (final (index, destination) in _destinations.indexed)
-            if (index == _logTabIndex)
+            if (index == _feedTabIndex)
+              const FeedScreen()
+            else if (index == _logTabIndex)
               LogScreen(
                 workouts: _workouts,
                 onWorkoutSaved: _saveWorkout,

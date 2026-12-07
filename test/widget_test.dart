@@ -60,7 +60,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AppShell), findsOneWidget);
-    expect(find.text('Feed is coming soon.'), findsOneWidget);
+    expect(find.text('New Post'), findsOneWidget);
+    expect(find.text('Beast 4721'), findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
 
     await tester.tap(find.text('Log'));
