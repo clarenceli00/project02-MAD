@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project02/app/app.dart';
 import 'package:project02/app/app_shell.dart';
 import 'package:project02/features/auth/sign_in_screen.dart';
+import 'package:project02/features/progress/workout_progress.dart';
 import 'package:project02/features/workouts/exercise_edit_screen.dart';
 import 'package:project02/features/workouts/log_screen.dart';
 import 'package:project02/features/workouts/workout.dart';
@@ -103,6 +104,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LogScreen), findsOneWidget);
     expect(find.text('30 min'), findsOneWidget);
+
+    await tester.tap(find.text('Progress'));
+    await tester.pumpAndSettle();
+    expect(find.text('Total · 1'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<ProgressMetric>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logged minutes').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Total · 30 min'), findsOneWidget);
 
     await tester.tap(find.text('Feed').last);
     await tester.pumpAndSettle();
