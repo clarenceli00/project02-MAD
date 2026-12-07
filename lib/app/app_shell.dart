@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../features/next_workout/next_workout_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/progress/progress_screen.dart';
 import '../features/workouts/log_screen.dart';
@@ -28,6 +29,19 @@ class _AppShellState extends State<AppShell> {
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
   final _workouts = <Workout>[];
 
+  Future<void> _openNextWorkout() async {
+    final workout = await Navigator.of(context).push<Workout>(
+      MaterialPageRoute<Workout>(
+        builder: (_) => NextWorkoutScreen(
+          workouts: _workouts,
+          preferredWeightUnit: _preferredWeightUnit,
+        ),
+      ),
+    );
+    if (!mounted || workout == null) return;
+    _saveWorkout(workout, null);
+  }
+
   void _saveWorkout(Workout workout, int? index) {
     // TODO: Load and save workout history through WorkoutRepository.
     setState(() {
@@ -53,12 +67,14 @@ class _AppShellState extends State<AppShell> {
               LogScreen(
                 workouts: _workouts,
                 onWorkoutSaved: _saveWorkout,
+                onNextWorkout: _openNextWorkout,
                 preferredWeightUnit: _preferredWeightUnit,
               )
             else if (index == _progressTabIndex)
               ProgressScreen(
                 workouts: _workouts,
                 weightUnit: _preferredWeightUnit,
+                onNextWorkout: _openNextWorkout,
               )
             else if (index == _profileTabIndex)
               ProfileScreen(

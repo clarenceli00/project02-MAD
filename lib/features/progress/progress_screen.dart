@@ -10,10 +10,12 @@ class ProgressScreen extends StatefulWidget {
     super.key,
     required this.workouts,
     required this.weightUnit,
+    required this.onNextWorkout,
   });
 
   final List<Workout> workouts;
   final WeightUnit weightUnit;
+  final VoidCallback onNextWorkout;
 
   @override
   State<ProgressScreen> createState() => _ProgressScreenState();
@@ -69,6 +71,11 @@ class _ProgressScreenState extends State<ProgressScreen> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
+              OutlinedButton(
+                onPressed: widget.onNextWorkout,
+                child: const Text('Next Workout'),
+              ),
+              const SizedBox(height: 16),
               DropdownButtonFormField<int>(
                 initialValue: _weekCount,
                 decoration: const InputDecoration(
@@ -156,7 +163,6 @@ class _ProgressScreenState extends State<ProgressScreen> {
                         : values[index]! / maxValue,
                   ),
               ],
-              // TODO: Add the Next Workout entry point when that screen is ready.
             ],
           ),
         ),

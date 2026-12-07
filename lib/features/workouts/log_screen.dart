@@ -8,11 +8,13 @@ class LogScreen extends StatefulWidget {
     super.key,
     required this.workouts,
     required this.onWorkoutSaved,
+    required this.onNextWorkout,
     this.preferredWeightUnit = WeightUnit.lb,
   });
 
   final List<Workout> workouts;
   final void Function(Workout workout, int? index) onWorkoutSaved;
+  final VoidCallback onNextWorkout;
   final WeightUnit preferredWeightUnit;
 
   @override
@@ -45,6 +47,11 @@ class _LogScreenState extends State<LogScreen> {
             onPressed: () => _openEditor(),
             icon: const Icon(Icons.add),
             label: const Text('New Workout'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: widget.onNextWorkout,
+            child: const Text('Next Workout'),
           ),
           const SizedBox(height: 16),
           if (widget.workouts.isEmpty)

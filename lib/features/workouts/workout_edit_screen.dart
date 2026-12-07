@@ -9,9 +9,16 @@ class WorkoutEditScreen extends StatefulWidget {
     super.key,
     this.workout,
     this.preferredWeightUnit = WeightUnit.lb,
-  });
+  }) : draft = null;
+
+  const WorkoutEditScreen.fromDraft({
+    super.key,
+    required Workout this.draft,
+    this.preferredWeightUnit = WeightUnit.lb,
+  }) : workout = null;
 
   final Workout? workout;
+  final Workout? draft;
   final WeightUnit preferredWeightUnit;
 
   @override
@@ -28,7 +35,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
   @override
   void initState() {
     super.initState();
-    final workout = widget.workout;
+    final workout = widget.workout ?? widget.draft;
     _date = workout?.performedAt ?? DateUtils.dateOnly(DateTime.now());
     _durationController = TextEditingController(
       text: workout?.durationMinutes.toString(),

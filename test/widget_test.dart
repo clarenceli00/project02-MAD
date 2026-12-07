@@ -67,6 +67,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LogScreen), findsOneWidget);
 
+    await tester.tap(find.text('Next Workout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Insufficient history'), findsOneWidget);
+    expect(find.text('Start Blank Workout'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('New Workout'));
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutEditScreen), findsOneWidget);
@@ -113,6 +120,18 @@ void main() {
     await tester.tap(find.text('Logged minutes').last);
     await tester.pumpAndSettle();
     expect(find.text('Total · 30 min'), findsOneWidget);
+
+    await tester.tap(find.text('Next Workout'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Use Draft'));
+    await tester.tap(find.text('Use Draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bench Press'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '35');
+    await tester.ensureVisible(find.text('Save Workout'));
+    await tester.tap(find.text('Save Workout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Total · 65 min'), findsOneWidget);
 
     await tester.tap(find.text('Feed').last);
     await tester.pumpAndSettle();
