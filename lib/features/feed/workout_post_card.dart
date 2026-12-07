@@ -13,6 +13,8 @@ class WorkoutPostCard extends StatelessWidget {
     this.workoutSummary,
     this.photo,
     this.engagement,
+    this.onToggleLike,
+    this.onOpenComments,
     this.actions,
   });
 
@@ -22,7 +24,9 @@ class WorkoutPostCard extends StatelessWidget {
   final List<SharedExercise> exercises;
   final String? workoutSummary;
   final WorkoutPhoto? photo;
-  final ({int likes, int comments})? engagement;
+  final WorkoutPostEngagement? engagement;
+  final VoidCallback? onToggleLike;
+  final VoidCallback? onOpenComments;
   final Widget? actions;
 
   @override
@@ -117,23 +121,37 @@ class WorkoutPostCard extends StatelessWidget {
             if (counts != null) ...[
               const SizedBox(height: 12),
               const Divider(height: 1),
-              const SizedBox(height: 12),
-              // TODO: Connect likes and comments to the post.
+              const SizedBox(height: 4),
               Wrap(
-                spacing: 24,
-                runSpacing: 8,
+                spacing: 8,
                 children: [
-                  _PostCount(
-                    icon: Icons.favorite_border,
-                    label: counts.likes == 1
-                        ? '1 like'
-                        : '${counts.likes} likes',
+                  Semantics(
+                    toggled: counts.isLiked,
+                    child: Tooltip(
+                      message: counts.isLiked ? 'Unlike post' : 'Like post',
+                      child: TextButton.icon(
+                        onPressed: onToggleLike,
+                        icon: Icon(
+                          counts.isLiked
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                        ),
+                        label: Text(
+                          counts.likes == 1
+                              ? '1 like'
+                              : '${counts.likes} likes',
+                        ),
+                      ),
+                    ),
                   ),
-                  _PostCount(
-                    icon: Icons.chat_bubble_outline,
-                    label: counts.comments == 1
-                        ? '1 comment'
-                        : '${counts.comments} comments',
+                  TextButton.icon(
+                    onPressed: onOpenComments,
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    label: Text(
+                      counts.comments.length == 1
+                          ? '1 comment'
+                          : '${counts.comments.length} comments',
+                    ),
                   ),
                 ],
               ),
@@ -141,27 +159,6 @@ class WorkoutPostCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _PostCount extends StatelessWidget {
-  const _PostCount({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 6),
-        Text(label, style: theme.textTheme.labelMedium?.copyWith(color: color)),
-      ],
     );
   }
 }

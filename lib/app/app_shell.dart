@@ -115,7 +115,11 @@ class _AppShellState extends State<AppShell> {
         children: [
           for (final (index, destination) in _destinations.indexed)
             if (index == _feedTabIndex)
-              FeedScreen(posts: _posts, onRemovePhoto: _removePostPhoto)
+              FeedScreen(
+                posts: _posts,
+                displayName: _displayName,
+                onRemovePhoto: _removePostPhoto,
+              )
             else if (index == _logTabIndex)
               LogScreen(
                 workouts: _workouts,

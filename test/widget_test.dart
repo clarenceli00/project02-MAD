@@ -15,6 +15,40 @@ import 'package:project02/features/workouts/workout.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
+  testWidgets('Feed likes toggle and posted comments update the count', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AppShell()));
+
+    await tester.tap(find.text('4 likes'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 likes'), findsOneWidget);
+    await tester.tap(find.text('5 likes'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 likes'), findsOneWidget);
+
+    await tester.tap(find.text('2 comments'));
+    await tester.pumpAndSettle();
+    expect(find.text('Comments'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.pump();
+    expect(
+      tester.widget<IconButton>(find.byTooltip('Post comment')).onPressed,
+      isNull,
+    );
+    await tester.enterText(find.byType(TextField), 'Great session!');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Post comment'));
+    await tester.pumpAndSettle();
+    expect(find.text('Great session!'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('3 comments'), findsOneWidget);
+    await tester.tap(find.text('3 comments'));
+    await tester.pumpAndSettle();
+    expect(find.text('Great session!'), findsOneWidget);
+  });
+
   testWidgets(
     'A private workout photo appears only after explicit attachment',
     (tester) async {

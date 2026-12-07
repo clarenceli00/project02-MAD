@@ -1,17 +1,51 @@
 import 'package:flutter/material.dart';
 
+import 'post_comments_screen.dart';
 import 'workout_post.dart';
 import 'workout_post_card.dart';
 
-class FeedScreen extends StatelessWidget {
+class FeedScreen extends StatefulWidget {
   const FeedScreen({
     super.key,
     required this.posts,
+    required this.displayName,
     required this.onRemovePhoto,
   });
 
   final List<WorkoutPost> posts;
+  final String displayName;
   final ValueChanged<WorkoutPost> onRemovePhoto;
+
+  @override
+  State<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends State<FeedScreen> {
+  final _sampleEngagement = WorkoutPostEngagement(
+    initialLikes: 4,
+    comments: const [
+      PostComment(
+        author: 'Beast 6380',
+        body: 'Nice work getting all three sets in!',
+      ),
+      PostComment(
+        author: 'Beast 2045',
+        body: 'That last set is always the toughest.',
+      ),
+    ],
+  );
+
+  Future<void> _openComments(WorkoutPostEngagement engagement) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PostCommentsScreen(
+          engagement: engagement,
+          displayName: widget.displayName,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +59,7 @@ class FeedScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (posts.isEmpty)
+              if (widget.posts.isEmpty)
                 WorkoutPostCard(
                   author: 'Beast 4721',
                   subtitle: 'Today · Sample post',
@@ -34,7 +68,9 @@ class FeedScreen extends StatelessWidget {
                     (name: 'Bench Press', details: '3 sets · 8 reps each'),
                   ],
                   workoutSummary: '25 min · 1 exercise',
-                  engagement: (likes: 4, comments: 2),
+                  engagement: _sampleEngagement,
+                  onToggleLike: () => setState(_sampleEngagement.toggleLike),
+                  onOpenComments: () => _openComments(_sampleEngagement),
                   // TODO: Show the post actions available to the current user.
                   actions: PopupMenuButton<String>(
                     tooltip: 'Post options',
@@ -47,7 +83,7 @@ class FeedScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-              for (final post in posts)
+              for (final post in widget.posts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: WorkoutPostCard(
@@ -59,12 +95,14 @@ class FeedScreen extends StatelessWidget {
                     exercises: post.exercises,
                     workoutSummary: post.workoutSummary,
                     photo: post.photo,
-                    engagement: (likes: 0, comments: 0),
+                    engagement: post.engagement,
+                    onToggleLike: () => setState(post.engagement.toggleLike),
+                    onOpenComments: () => _openComments(post.engagement),
                     actions: post.photo == null
                         ? null
                         : PopupMenuButton<String>(
                             tooltip: 'Post options',
-                            onSelected: (_) => onRemovePhoto(post),
+                            onSelected: (_) => widget.onRemovePhoto(post),
                             itemBuilder: (_) => [
                               PopupMenuItem(
                                 value: 'remove-photo',
