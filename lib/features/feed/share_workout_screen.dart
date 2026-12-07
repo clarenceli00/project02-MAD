@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../workouts/workout.dart';
+import 'workout_post.dart';
 import 'workout_post_card.dart';
 
 class ShareWorkoutScreen extends StatefulWidget {
@@ -24,6 +25,7 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
   bool _includeExercises = false;
   bool _includeSets = false;
   bool _includeWeights = false;
+  PostAudience _audience = PostAudience.onlyMe;
 
   void _selectWorkout(Workout? workout) {
     setState(() {
@@ -45,11 +47,33 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
     return details.join(' · ');
   }
 
+  WorkoutPost _buildPost() {
+    final workout = _workout;
+    return WorkoutPost(
+      author: widget.author,
+      caption: _caption.trim(),
+      audience: _audience,
+      createdAt: DateTime.now(),
+      exercises: [
+        if (workout != null && _includeExercises)
+          for (final exercise in workout.exercises)
+            (
+              name: exercise.name,
+              details: _includeSets ? _setDetails(exercise) : null,
+            ),
+      ],
+      workoutSummary: workout != null && _includeDuration
+          ? '${workout.durationMinutes} min'
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final localizations = MaterialLocalizations.of(context);
     final workout = _workout;
+    final post = _buildPost();
 
     return Scaffold(
       appBar: AppBar(title: const Text('New Post')),
@@ -147,28 +171,49 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                           : null,
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<PostAudience>(
+                    initialValue: _audience,
+                    decoration: const InputDecoration(
+                      labelText: 'Audience',
+                      border: OutlineInputBorder(),
+                      helperText: 'Posts stay in this preview session.',
+                    ),
+                    items: [
+                      for (final audience in PostAudience.values)
+                        DropdownMenuItem(
+                          value: audience,
+                          child: Text(audience.label),
+                        ),
+                    ],
+                    onChanged: (audience) {
+                      if (audience != null) {
+                        setState(() => _audience = audience);
+                      }
+                    },
+                  ),
                   const SizedBox(height: 24),
                   Text('Feed preview', style: theme.textTheme.titleLarge),
                   const SizedBox(height: 8),
                   WorkoutPostCard(
-                    author: widget.author,
-                    subtitle: 'Post preview',
-                    caption: _caption.trim(),
-                    exercises: [
-                      if (workout != null && _includeExercises)
-                        for (final exercise in workout.exercises)
-                          (
-                            name: exercise.name,
-                            details: _includeSets
-                                ? _setDetails(exercise)
-                                : null,
-                          ),
-                    ],
-                    workoutSummary: workout != null && _includeDuration
-                        ? '${workout.durationMinutes} min'
-                        : null,
+                    author: post.author,
+                    subtitle: 'Preview · ${post.audience.label}',
+                    caption: post.caption,
+                    exercises: post.exercises,
+                    workoutSummary: post.workoutSummary,
                   ),
-                  // TODO: Add optional photos, audience selection, and publishing.
+                  const SizedBox(height: 16),
+                  if (!post.hasContent) ...[
+                    const Text('Add a caption or include a workout detail.'),
+                    const SizedBox(height: 8),
+                  ],
+                  // TODO: Support optional photos and publish through the feed repository.
+                  FilledButton(
+                    onPressed: post.hasContent
+                        ? () => Navigator.of(context).pop(_buildPost())
+                        : null,
+                    child: const Text('Share Post'),
+                  ),
                 ],
               ),
             ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'workout_post.dart';
+
 class WorkoutPostCard extends StatelessWidget {
   const WorkoutPostCard({
     super.key,
@@ -15,7 +17,7 @@ class WorkoutPostCard extends StatelessWidget {
   final String author;
   final String subtitle;
   final String caption;
-  final List<({String name, String? details})> exercises;
+  final List<SharedExercise> exercises;
   final String? workoutSummary;
   final ({int likes, int comments})? engagement;
   final Widget? actions;

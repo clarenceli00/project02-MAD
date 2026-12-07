@@ -48,6 +48,12 @@ void main() {
     expect(inPreview('Clarence'), findsOneWidget);
     expect(inPreview('Bench Press'), findsNothing);
     expect(inPreview('30 min'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Share Post'))
+          .onPressed,
+      isNull,
+    );
 
     await tester.enterText(find.byType(TextField), 'Today’s workout');
     await tester.tap(find.text('Exercise names'));
@@ -65,7 +71,13 @@ void main() {
     await tester.tap(find.text('Weights'));
     await tester.pumpAndSettle();
     expect(inPreview('10 reps × 135.0 lb'), findsOneWidget);
-    expect(find.text('Publish'), findsNothing);
+    expect(inPreview('Preview · Only me'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Share Post'))
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('Profile assigns a name and saves edits across tabs', (
@@ -204,6 +216,37 @@ void main() {
 
     await tester.tap(find.text('Feed').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('New Post'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<Workout>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('30 min').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Workout done');
+    await tester.tap(find.text('Workout duration'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Share Post'));
+    await tester.tap(find.text('Share Post'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShareWorkoutScreen), findsNothing);
+    final card = find.byType(WorkoutPostCard);
+    expect(
+      find.descendant(of: card, matching: find.text('Workout done')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('30 min')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('Bench Press')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('Only me')),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Log'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('30 min'));

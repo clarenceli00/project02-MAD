@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../features/feed/feed_screen.dart';
 import '../features/feed/share_workout_screen.dart';
+import '../features/feed/workout_post.dart';
 import '../features/next_workout/next_workout_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/progress/progress_screen.dart';
@@ -35,13 +36,19 @@ class _AppShellState extends State<AppShell> {
   String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
   final _workouts = <Workout>[];
+  final _posts = <WorkoutPost>[];
 
-  void _openNewPost() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+  Future<void> _openNewPost() async {
+    final post = await Navigator.of(context).push<WorkoutPost>(
+      MaterialPageRoute<WorkoutPost>(
         builder: (_) =>
             ShareWorkoutScreen(workouts: _workouts, author: _displayName),
       ),
+    );
+    if (!mounted || post == null) return;
+    setState(() => _posts.insert(0, post));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Post added to your preview feed.')),
     );
   }
 
@@ -93,7 +100,7 @@ class _AppShellState extends State<AppShell> {
         children: [
           for (final (index, destination) in _destinations.indexed)
             if (index == _feedTabIndex)
-              const FeedScreen()
+              FeedScreen(posts: _posts)
             else if (index == _logTabIndex)
               LogScreen(
                 workouts: _workouts,
