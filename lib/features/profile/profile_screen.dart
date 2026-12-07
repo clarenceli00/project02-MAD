@@ -1,13 +1,16 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../workouts/workout.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.onWeightUnitChanged});
+  const ProfileScreen({
+    super.key,
+    required this.displayName,
+    required this.onProfileSaved,
+  });
 
-  final ValueChanged<WeightUnit> onWeightUnitChanged;
+  final String displayName;
+  final void Function(String displayName, WeightUnit weightUnit) onProfileSaved;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -15,8 +18,6 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  // TODO: Assign this once per account and load the saved profile from Firestore.
-  String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
   String _bio = '';
   String _goals = '';
   WeightUnit _weightUnit = WeightUnit.lb;
@@ -24,6 +25,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isEditing = false;
   late WeightUnit _draftWeightUnit;
   late bool _draftIsPrivate;
+  late String _draftDisplayName;
 
   void _editProfile() {
     setState(() {
@@ -43,7 +45,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _isPrivate = _draftIsPrivate;
       _isEditing = false;
     });
-    widget.onWeightUnitChanged(_weightUnit);
+    widget.onProfileSaved(_draftDisplayName, _weightUnit);
   }
 
   @override
@@ -69,7 +71,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const CircleAvatar(radius: 32, child: Icon(Icons.person_outline)),
         const SizedBox(height: 12),
         Text(
-          _displayName,
+          widget.displayName,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.headlineSmall,
         ),
@@ -109,7 +111,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextFormField(
-            initialValue: _displayName,
+            initialValue: widget.displayName,
             maxLength: 40,
             decoration: const InputDecoration(
               labelText: 'Display name',
@@ -121,7 +123,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               }
               return null;
             },
-            onSaved: (value) => _displayName = value!.trim(),
+            onSaved: (value) => _draftDisplayName = value!.trim(),
           ),
           const SizedBox(height: 12),
           TextFormField(

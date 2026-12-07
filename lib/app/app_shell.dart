@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../features/feed/feed_screen.dart';
+import '../features/feed/share_workout_screen.dart';
 import '../features/next_workout/next_workout_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/progress/progress_screen.dart';
@@ -28,8 +31,19 @@ class _AppShellState extends State<AppShell> {
   ];
 
   int _selectedIndex = _feedTabIndex;
+  // TODO: Assign once per account and load the saved profile from Firestore.
+  String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
   final _workouts = <Workout>[];
+
+  void _openNewPost() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ShareWorkoutScreen(workouts: _workouts, author: _displayName),
+      ),
+    );
+  }
 
   Future<void> _openNextWorkout() async {
     final workout = await Navigator.of(context).push<Workout>(
@@ -67,14 +81,7 @@ class _AppShellState extends State<AppShell> {
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 12),
               child: TextButton.icon(
-                onPressed: () {
-                  // TODO: Open ShareWorkoutScreen with the user's saved workouts.
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Workout sharing is coming soon.'),
-                    ),
-                  );
-                },
+                onPressed: _openNewPost,
                 icon: const Icon(Icons.add),
                 label: const Text('New Post'),
               ),
@@ -102,8 +109,12 @@ class _AppShellState extends State<AppShell> {
               )
             else if (index == _profileTabIndex)
               ProfileScreen(
-                onWeightUnitChanged: (unit) {
-                  setState(() => _preferredWeightUnit = unit);
+                displayName: _displayName,
+                onProfileSaved: (name, unit) {
+                  setState(() {
+                    _displayName = name;
+                    _preferredWeightUnit = unit;
+                  });
                 },
               )
             else

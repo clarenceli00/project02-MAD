@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project02/app/app.dart';
 import 'package:project02/app/app_shell.dart';
 import 'package:project02/features/auth/sign_in_screen.dart';
+import 'package:project02/features/feed/share_workout_screen.dart';
+import 'package:project02/features/feed/workout_post_card.dart';
 import 'package:project02/features/progress/workout_progress.dart';
 import 'package:project02/features/workouts/exercise_edit_screen.dart';
 import 'package:project02/features/workouts/log_screen.dart';
@@ -10,6 +12,62 @@ import 'package:project02/features/workouts/workout.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
+  testWidgets('New Post preview only includes selected workout details', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShareWorkoutScreen(
+          author: 'Clarence',
+          workouts: [
+            Workout(
+              performedAt: DateTime(2026, 12, 6),
+              durationMinutes: 30,
+              exercises: [
+                WorkoutExercise(
+                  name: 'Bench Press',
+                  sets: const [
+                    WorkoutSet(reps: 10, weight: 135, unit: WeightUnit.lb),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    Finder inPreview(String text) => find.descendant(
+      of: find.byType(WorkoutPostCard),
+      matching: find.text(text),
+    );
+
+    await tester.tap(find.byType(DropdownButtonFormField<Workout>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Bench Press').last);
+    await tester.pumpAndSettle();
+    expect(inPreview('Clarence'), findsOneWidget);
+    expect(inPreview('Bench Press'), findsNothing);
+    expect(inPreview('30 min'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'Today’s workout');
+    await tester.tap(find.text('Exercise names'));
+    await tester.pumpAndSettle();
+    expect(inPreview('Today’s workout'), findsOneWidget);
+    expect(inPreview('Bench Press'), findsOneWidget);
+    expect(inPreview('10 reps'), findsNothing);
+
+    await tester.tap(find.text('Sets and reps'));
+    await tester.pumpAndSettle();
+    expect(inPreview('10 reps'), findsOneWidget);
+    expect(inPreview('10 reps × 135.0 lb'), findsNothing);
+
+    await tester.ensureVisible(find.text('Weights'));
+    await tester.tap(find.text('Weights'));
+    await tester.pumpAndSettle();
+    expect(inPreview('10 reps × 135.0 lb'), findsOneWidget);
+    expect(find.text('Publish'), findsNothing);
+  });
+
   testWidgets('Profile assigns a name and saves edits across tabs', (
     tester,
   ) async {
@@ -63,6 +121,16 @@ void main() {
     expect(find.text('New Post'), findsOneWidget);
     expect(find.text('Beast 4721'), findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
+
+    await tester.tap(find.text('New Post'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShareWorkoutScreen), findsOneWidget);
+    expect(
+      find.text('Save a workout in Log to include it in a post.'),
+      findsOneWidget,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Log'));
     await tester.pumpAndSettle();
