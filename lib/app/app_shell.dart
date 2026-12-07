@@ -11,6 +11,7 @@ import '../features/profile/profile_screen.dart';
 import '../features/progress/progress_screen.dart';
 import '../features/workouts/log_screen.dart';
 import '../features/workouts/workout.dart';
+import '../features/workouts/workout_history.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, this.onSignOut});
@@ -39,7 +40,7 @@ class _AppShellState extends State<AppShell> {
   // TODO: Assign once per account and load the saved profile from Firestore.
   String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
-  final _workouts = <Workout>[];
+  final _workoutHistory = WorkoutHistory();
   final _posts = <WorkoutPost>[];
 
   void _deletePost(WorkoutPost post) {
@@ -75,8 +76,10 @@ class _AppShellState extends State<AppShell> {
   Future<void> _openNewPost() async {
     final post = await Navigator.of(context).push<WorkoutPost>(
       MaterialPageRoute<WorkoutPost>(
-        builder: (_) =>
-            ShareWorkoutScreen(workouts: _workouts, author: _displayName),
+        builder: (_) => ShareWorkoutScreen(
+          workouts: _workoutHistory.activeWorkouts,
+          author: _displayName,
+        ),
       ),
     );
     if (!mounted || post == null) return;
@@ -90,29 +93,24 @@ class _AppShellState extends State<AppShell> {
     final workout = await Navigator.of(context).push<Workout>(
       MaterialPageRoute<Workout>(
         builder: (_) => NextWorkoutScreen(
-          workouts: _workouts,
+          workouts: _workoutHistory.activeWorkouts,
           preferredWeightUnit: _preferredWeightUnit,
         ),
       ),
     );
     if (!mounted || workout == null) return;
-    _saveWorkout(workout, null);
+    _saveWorkout(workout);
   }
 
-  void _saveWorkout(Workout workout, int? index) {
+  void _saveWorkout(Workout workout) {
     // TODO: Load and save workout history through WorkoutRepository.
-    setState(() {
-      if (index == null) {
-        _workouts.insert(0, workout);
-      } else {
-        _workouts[index] = workout;
-      }
-    });
+    setState(() => _workoutHistory.save(workout, DateTime.now()));
   }
 
   @override
   Widget build(BuildContext context) {
     final title = _destinations[_selectedIndex].label;
+    final workouts = _workoutHistory.activeWorkouts;
 
     return Scaffold(
       appBar: AppBar(
@@ -142,16 +140,20 @@ class _AppShellState extends State<AppShell> {
               )
             else if (index == _logTabIndex)
               LogScreen(
-                workouts: _workouts,
+                history: _workoutHistory,
                 onWorkoutSaved: _saveWorkout,
+                onWorkoutDeleted: (id) =>
+                    setState(() => _workoutHistory.delete(id, DateTime.now())),
+                onWorkoutRestored: (id) =>
+                    setState(() => _workoutHistory.restore(id, DateTime.now())),
                 onNextWorkout: _openNextWorkout,
                 preferredWeightUnit: _preferredWeightUnit,
               )
             else if (index == _challengesTabIndex)
-              ChallengesScreen(workouts: _workouts)
+              ChallengesScreen(workouts: workouts)
             else if (index == _progressTabIndex)
               ProgressScreen(
-                workouts: _workouts,
+                workouts: workouts,
                 weightUnit: _preferredWeightUnit,
                 onNextWorkout: _openNextWorkout,
               )

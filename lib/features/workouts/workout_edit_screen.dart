@@ -112,71 +112,78 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
       body: SafeArea(
         child: Form(
           key: _formKey,
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            children: [
-              OutlinedButton.icon(
-                onPressed: _pickDate,
-                icon: const Icon(Icons.calendar_today_outlined),
-                label: Text(dateLabel),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _durationController,
-                decoration: const InputDecoration(
-                  labelText: 'Duration (minutes)',
-                  border: OutlineInputBorder(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _pickDate,
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(dateLabel),
                 ),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (value) {
-                  final duration = int.tryParse(value ?? '');
-                  if (duration == null || duration <= 0) {
-                    return 'Enter a duration greater than zero.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 24),
-              Text('Exercises', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              if (_exercises.isEmpty)
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _durationController,
+                  decoration: const InputDecoration(
+                    labelText: 'Duration (minutes)',
+                    border: OutlineInputBorder(),
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (value) {
+                    final duration = int.tryParse(value ?? '');
+                    if (duration == null || duration <= 0) {
+                      return 'Enter a duration greater than zero.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 24),
                 Text(
-                  _showExerciseError
-                      ? 'Add at least one exercise to save the workout.'
-                      : 'No exercises added yet.',
-                  style: _showExerciseError
-                      ? TextStyle(color: Theme.of(context).colorScheme.error)
-                      : null,
+                  'Exercises',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-              for (final (index, exercise) in _exercises.indexed)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(exercise.name),
-                  subtitle: Text(
-                    exercise.sets.length == 1
-                        ? '1 set'
-                        : '${exercise.sets.length} sets',
+                const SizedBox(height: 8),
+                if (_exercises.isEmpty)
+                  Text(
+                    _showExerciseError
+                        ? 'Add at least one exercise to save the workout.'
+                        : 'No exercises added yet.',
+                    style: _showExerciseError
+                        ? TextStyle(color: Theme.of(context).colorScheme.error)
+                        : null,
                   ),
-                  onTap: () => _editExercise(index),
-                  trailing: IconButton(
-                    tooltip: 'Remove ${exercise.name}',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => setState(() => _exercises.removeAt(index)),
+                for (final (index, exercise) in _exercises.indexed)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(exercise.name),
+                    subtitle: Text(
+                      exercise.sets.length == 1
+                          ? '1 set'
+                          : '${exercise.sets.length} sets',
+                    ),
+                    onTap: () => _editExercise(index),
+                    trailing: IconButton(
+                      tooltip: 'Remove ${exercise.name}',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () =>
+                          setState(() => _exercises.removeAt(index)),
+                    ),
                   ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () => _editExercise(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Exercise'),
                 ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => _editExercise(),
-                icon: const Icon(Icons.add),
-                label: const Text('Add Exercise'),
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _saveWorkout,
-                child: const Text('Save Workout'),
-              ),
-            ],
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _saveWorkout,
+                  child: const Text('Save Workout'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

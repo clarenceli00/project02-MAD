@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'photo_picker.dart';
 import 'workout_photo.dart';
+import 'workout_photo_preview.dart';
 
 typedef PhotoSelection = ({WorkoutPhoto? photo});
 
@@ -27,11 +28,13 @@ class PhotosScreen extends StatefulWidget {
 class _PhotosScreenState extends State<PhotosScreen> {
   late WorkoutPhoto? _photo = widget.initialPhoto;
   bool _loading = false;
+  bool _lastUsedCamera = false;
   String? _error;
 
   Future<void> _pick({required bool useCamera}) async {
     setState(() {
       _loading = true;
+      _lastUsedCamera = useCamera;
       _error = null;
     });
     try {
@@ -95,10 +98,9 @@ class _PhotosScreenState extends State<PhotosScreen> {
                 else ...[
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 280),
-                    child: Image.memory(
-                      photo.bytes,
-                      fit: BoxFit.contain,
-                      semanticLabel: 'Selected photo',
+                    child: WorkoutPhotoPreview(
+                      photo: photo,
+                      label: 'Selected photo',
                     ),
                   ),
                   TextButton.icon(
@@ -109,13 +111,33 @@ class _PhotosScreenState extends State<PhotosScreen> {
                 ],
                 const SizedBox(height: 16),
                 if (_loading) ...[
+                  const Text('Loading photo…'),
+                  const SizedBox(height: 6),
                   const LinearProgressIndicator(
                     semanticsLabel: 'Loading photo',
                   ),
                   const SizedBox(height: 12),
                 ],
-                if (_error case final String error)
-                  Text(error, style: TextStyle(color: theme.colorScheme.error)),
+                if (_error case final String error) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: canPick
+                          ? () => _pick(useCamera: _lastUsedCamera)
+                          : null,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ),
+                ],
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,

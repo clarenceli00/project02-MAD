@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project02/app/app.dart';
 import 'package:project02/app/app_shell.dart';
 import 'package:project02/features/auth/sign_in_screen.dart';
 import 'package:project02/features/feed/share_workout_screen.dart';
 import 'package:project02/features/feed/workout_post_card.dart';
+import 'package:project02/features/photos/photos_screen.dart';
 import 'package:project02/features/photos/workout_photo.dart';
 import 'package:project02/features/progress/workout_progress.dart';
 import 'package:project02/features/workouts/exercise_edit_screen.dart';
@@ -15,6 +17,36 @@ import 'package:project02/features/workouts/workout.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
+  testWidgets('Photo loading errors offer a retry for the same source', (
+    tester,
+  ) async {
+    const channel = MethodChannel('beast_mode/photos');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (calls.length == 1) {
+        throw PlatformException(
+          code: 'photo_read',
+          message: 'Could not read image.',
+        );
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: PhotosScreen()));
+
+    await tester.tap(find.text('Choose Photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not read image.'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(calls, ['choosePhoto', 'choosePhoto']);
+    expect(find.text('No photo selected.'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets(
     'Account controls validate reset requests and end the preview session',
     (tester) async {
@@ -465,5 +497,40 @@ void main() {
     await tester.tap(find.text('Bench Press'));
     await tester.pumpAndSettle();
     expect(find.text('10'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '31');
+    await tester.ensureVisible(find.text('Save Workout'));
+    await tester.tap(find.text('Save Workout'));
+    await tester.pumpAndSettle();
+
+    final workoutTile = find.ancestor(
+      of: find.text('31 min'),
+      matching: find.byType(ListTile),
+    );
+    final menu = find.descendant(
+      of: workoutTile,
+      matching: find.byTooltip('Workout options'),
+    );
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revision 2 · Edited'), findsOneWidget);
+    await tester.tap(find.text('Revision 1 · Created'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· 30 min'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete Workout'));
+    await tester.pumpAndSettle();
+    expect(find.text('31 min'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('31 min'), findsOneWidget);
   });
 }
