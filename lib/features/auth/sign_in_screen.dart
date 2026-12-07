@@ -1,17 +1,40 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_shell.dart';
+import 'password_reset_screen.dart';
 import 'register_screen.dart';
 
-class SignInScreen extends StatelessWidget {
+class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  final _email = TextEditingController();
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
 
   void _openHome(BuildContext context) {
     // TODO: Validate and submit email/password through AuthRepository.
     // TODO: Show loading and inline errors during Firebase sign-in.
     // TODO: Let AuthGate open AppShell after authentication succeeds.
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const AppShell()),
+      MaterialPageRoute<void>(
+        builder: (homeContext) => AppShell(
+          onSignOut: () {
+            Navigator.of(homeContext).pushAndRemoveUntil<void>(
+              MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+              (_) => false,
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -33,8 +56,9 @@ class SignInScreen extends StatelessWidget {
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 24),
-                  const TextField(
-                    decoration: InputDecoration(
+                  TextField(
+                    controller: _email,
+                    decoration: const InputDecoration(
                       labelText: 'Email address',
                       border: OutlineInputBorder(),
                     ),
@@ -49,14 +73,43 @@ class SignInScreen extends StatelessWidget {
                     ),
                     obscureText: true,
                   ),
-                  const SizedBox(height: 24),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () {
+                        final email = _email.text.trim();
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => PasswordResetScreen(email: email),
+                          ),
+                        );
+                      },
+                      child: const Text('Forgot password?'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   const Text('Preview mode. You can leave both fields blank.'),
                   const SizedBox(height: 8),
                   FilledButton(
                     onPressed: () => _openHome(context),
                     child: const Text('Sign in'),
                   ),
-                  // TODO: Add password reset and social sign-in actions.
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: () {
+                      // TODO: Start Google sign-in through AuthRepository.
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Google sign-in requires Firebase Auth.',
+                            ),
+                          ),
+                        );
+                    },
+                    child: const Text('Continue with Google'),
+                  ),
                   TextButton(
                     onPressed: () {
                       Navigator.of(context).push(

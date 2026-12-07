@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'auth_validation.dart';
+
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -23,7 +25,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     // TODO: Create the account through AuthRepository.
     // After signup succeeds, open first-time profile setup.
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Form is valid. Firebase signup is pending.')),
+      const SnackBar(
+        content: Text('Form is valid. Firebase signup is pending.'),
+      ),
     );
   }
 
@@ -41,13 +45,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 decoration: const InputDecoration(labelText: 'Email address'),
                 keyboardType: TextInputType.emailAddress,
                 autocorrect: false,
-                validator: (value) {
-                  final email = value?.trim() ?? '';
-                  if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-                    return 'Enter a valid email address.';
-                  }
-                  return null;
-                },
+                validator: validateEmail,
               ),
               TextFormField(
                 controller: _passwordController,
@@ -61,7 +59,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 },
               ),
               TextFormField(
-                decoration: const InputDecoration(labelText: 'Confirm password'),
+                decoration: const InputDecoration(
+                  labelText: 'Confirm password',
+                ),
                 obscureText: true,
                 validator: (value) {
                   if (value != _passwordController.text) {

@@ -46,7 +46,7 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
       MaterialPageRoute(
         builder: (_) => PhotosScreen(
           initialPhoto: _photo,
-          forPost: true,
+          destination: PhotoDestination.post,
           workoutPhotos: [
             for (final exercise
                 in _workout?.exercises ?? const <WorkoutExercise>[])

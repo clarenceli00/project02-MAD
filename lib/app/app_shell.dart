@@ -13,7 +13,9 @@ import '../features/workouts/log_screen.dart';
 import '../features/workouts/workout.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, this.onSignOut});
+
+  final VoidCallback? onSignOut;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -156,6 +158,7 @@ class _AppShellState extends State<AppShell> {
             else if (index == _profileTabIndex)
               ProfileScreen(
                 displayName: _displayName,
+                onSignOut: widget.onSignOut,
                 onProfileSaved: (name, unit) {
                   setState(() {
                     _displayName = name;

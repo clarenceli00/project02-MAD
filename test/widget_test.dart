@@ -15,6 +15,66 @@ import 'package:project02/features/workouts/workout.dart';
 import 'package:project02/features/workouts/workout_edit_screen.dart';
 
 void main() {
+  testWidgets(
+    'Account controls validate reset requests and end the preview session',
+    (tester) async {
+      await tester.pumpWidget(const BeastModeApp());
+      await tester.enterText(find.byType(TextField).first, 'invalid');
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset Password'), findsOneWidget);
+      expect(find.text('invalid'), findsOneWidget);
+      await tester.tap(find.text('Send Reset Link'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid email address.'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField),
+        'clarence@example.com',
+      );
+      await tester.tap(find.text('Send Reset Link'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Reset email delivery requires Firebase Auth.'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Continue with Google'));
+      await tester.tap(find.text('Continue with Google'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Google sign-in requires Firebase Auth.'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Add Profile Photo'));
+      await tester.tap(find.text('Add Profile Photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Profile Photo'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Sign Out'));
+      await tester.tap(find.text('Sign Out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppShell), findsOneWidget);
+      await tester.tap(find.text('Sign Out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign Out'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byType(AppShell), findsNothing);
+      expect(find.byType(BackButton), findsNothing);
+    },
+  );
+
   testWidgets('Post options let the viewer block and delete with undo', (
     tester,
   ) async {

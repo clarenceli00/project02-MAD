@@ -6,16 +6,18 @@ import 'workout_photo.dart';
 
 typedef PhotoSelection = ({WorkoutPhoto? photo});
 
+enum PhotoDestination { workout, post, profile }
+
 class PhotosScreen extends StatefulWidget {
   const PhotosScreen({
     super.key,
     this.initialPhoto,
-    this.forPost = false,
+    this.destination = PhotoDestination.workout,
     this.workoutPhotos = const [],
   });
 
   final WorkoutPhoto? initialPhoto;
-  final bool forPost;
+  final PhotoDestination destination;
   final List<({String exercise, WorkoutPhoto photo})> workoutPhotos;
 
   @override
@@ -64,7 +66,13 @@ class _PhotosScreenState extends State<PhotosScreen> {
     final canPick = PhotoPicker.isAvailable && !_loading;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Photos')),
+      appBar: AppBar(
+        title: Text(
+          widget.destination == PhotoDestination.profile
+              ? 'Profile Photo'
+              : 'Photos',
+        ),
+      ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -73,11 +81,14 @@ class _PhotosScreenState extends State<PhotosScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                Text(
-                  widget.forPost
-                      ? 'Use Photo adds this image to your post draft.'
-                      : 'Photos stay private in your workout log.',
-                ),
+                Text(switch (widget.destination) {
+                  PhotoDestination.workout =>
+                    'Photos stay private in your workout log.',
+                  PhotoDestination.post =>
+                    'Use Photo adds this image to your post draft.',
+                  PhotoDestination.profile =>
+                    'Your profile photo stays in this preview session.',
+                }),
                 const SizedBox(height: 16),
                 if (photo == null)
                   const Text('No photo selected.')
@@ -87,7 +98,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
                     child: Image.memory(
                       photo.bytes,
                       fit: BoxFit.contain,
-                      semanticLabel: 'Selected workout photo',
+                      semanticLabel: 'Selected photo',
                     ),
                   ),
                   TextButton.icon(
@@ -155,7 +166,11 @@ class _PhotosScreenState extends State<PhotosScreen> {
                       : () =>
                             Navigator.of(context)
                                 .pop<PhotoSelection>((photo: photo)),
-                  child: Text(widget.forPost ? 'Use Photo' : 'Save Photo'),
+                  child: Text(
+                    widget.destination == PhotoDestination.post
+                        ? 'Use Photo'
+                        : 'Save Photo',
+                  ),
                 ),
               ],
             ),

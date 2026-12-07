@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../photos/photos_screen.dart';
+import '../photos/workout_photo.dart';
 import '../workouts/workout.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -7,10 +9,12 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     required this.displayName,
     required this.onProfileSaved,
+    this.onSignOut,
   });
 
   final String displayName;
   final void Function(String displayName, WeightUnit weightUnit) onProfileSaved;
+  final VoidCallback? onSignOut;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -23,6 +27,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   WeightUnit _weightUnit = WeightUnit.lb;
   bool _isPrivate = true;
   bool _isEditing = false;
+  WorkoutPhoto? _photo;
   late WeightUnit _draftWeightUnit;
   late bool _draftIsPrivate;
   late String _draftDisplayName;
@@ -48,6 +53,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
     widget.onProfileSaved(_draftDisplayName, _weightUnit);
   }
 
+  Future<void> _editPhoto() async {
+    final selection = await Navigator.of(context).push<PhotoSelection>(
+      MaterialPageRoute(
+        builder: (_) => PhotosScreen(
+          initialPhoto: _photo,
+          destination: PhotoDestination.profile,
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    // TODO: Persist the profile photo through the account service.
+    setState(() => _photo = selection.photo);
+  }
+
+  Future<void> _signOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text(
+          'Signing out clears workouts, posts, and profile changes from this preview session.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    // TODO: Sign out through AuthRepository so AuthGate handles the session.
+    widget.onSignOut?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -64,11 +108,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildProfile() {
+    final photo = _photo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // TODO: Load the account's profile image and add Firebase sign-out.
-        const CircleAvatar(radius: 32, child: Icon(Icons.person_outline)),
+        Center(
+          child: CircleAvatar(
+            radius: 32,
+            foregroundImage: photo == null ? null : MemoryImage(photo.bytes),
+            child: photo == null ? const Icon(Icons.person_outline) : null,
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           widget.displayName,
@@ -100,6 +150,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onPressed: _editProfile,
           child: const Text('Edit Profile'),
         ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: _editPhoto,
+          child: Text(
+            photo == null ? 'Add Profile Photo' : 'Change Profile Photo',
+          ),
+        ),
+        if (widget.onSignOut != null)
+          TextButton(onPressed: _signOut, child: const Text('Sign Out')),
       ],
     );
   }
