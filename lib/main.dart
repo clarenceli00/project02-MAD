@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'firebase_options.dart';
+import 'features/photos/photo_storage_repository.dart';
 import 'services/notification_service.dart';
 
 @pragma('vm:entry-point')
@@ -32,9 +33,15 @@ Future<void> main() async {
     final host = isAndroid ? '10.0.2.2' : '127.0.0.1';
 
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
 
-    debugPrint('Connected to Firebase emulators');
+    await PhotoStorageRepository.storage.useStorageEmulator(host, 9199);
+
+    debugPrint(
+      'Connected to Firebase Auth, Firestore, '
+      'and Storage emulators',
+    );
   } else if (isAndroid) {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   }
