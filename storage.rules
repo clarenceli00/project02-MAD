@@ -3,8 +3,65 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() &&
+          request.auth.uid == uid;
+    }
+
+    function validPhoto() {
+      return request.resource != null
+          && request.resource.size > 0
+          && request.resource.size <= 5 * 1024 * 1024
+          && request.resource.contentType == 'image/png';
+    }
+
+    function isPublicPost(uid, postId) {
+      return firestore.exists(
+          /databases/(default)/documents/posts/$(postId)
+        )
+        && firestore.get(
+          /databases/(default)/documents/posts/$(postId)
+        ).data.authorUid == uid
+        && firestore.get(
+          /databases/(default)/documents/posts/$(postId)
+        ).data.audience == 'everyone';
+    }
+
+    match /workout_photos/{uid}/{workoutId}/{photoId} {
+
+      allow get: if isOwner(uid);
+
+      allow list: if false;
+
+      allow create: if isOwner(uid)
+          && validPhoto();
+
+      allow update: if false;
+
+      allow delete: if isOwner(uid);
+    }
+
+    match /post_photos/{uid}/{postId}/image.png {
+
+      allow get: if signedIn()
+          && (
+            isOwner(uid)
+            || isPublicPost(uid, postId)
+          );
+
+      allow list: if false;
+
+      allow create: if isOwner(uid)
+          && validPhoto();
+
+      allow update: if false;
+
+      allow delete: if isOwner(uid);
     }
   }
 }
