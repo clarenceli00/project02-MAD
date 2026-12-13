@@ -1,30 +1,38 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../photos/photo_storage_repository.dart';
+import '../photos/workout_photo.dart';
 import 'workout.dart';
 import 'workout_history.dart';
 
 class WorkoutRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  CollectionReference<Map<String, dynamic>> get _workouts {
+  final PhotoStorageRepository _photos = PhotoStorageRepository();
+
+  String get _uid {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
       throw StateError('No user is signed in.');
     }
 
-    return _firestore.collection('users').doc(user.uid).collection('workouts');
+    return user.uid;
   }
 
-  // Save the workout and its revision history.
+  CollectionReference<Map<String, dynamic>> get _workouts {
+    return _firestore.collection('users').doc(_uid).collection('workouts');
+  }
+
   Future<void> saveRevision(WorkoutRevision revision) async {
     final workout = revision.workout;
 
     final workoutRef = _workouts.doc(workout.id.toString());
+
     final revisionRef = workoutRef.collection('revisions').doc();
 
-    final workoutData = _workoutToMap(workout);
+    final workoutData = await _workoutToMap(workout);
 
     final batch = _firestore.batch();
 
@@ -43,7 +51,6 @@ class WorkoutRepository {
     await batch.commit();
   }
 
-  // Load workout revisions from Firestore.
   Future<List<WorkoutRevision>> loadRevisions({
     QuerySnapshot<Map<String, dynamic>>? snapshot,
   }) async {
@@ -64,9 +71,11 @@ class WorkoutRepository {
           data['workoutSnapshot'] as Map,
         );
 
+        final workout = await _workoutFromMap(workoutData);
+
         allRevisions.add(
           WorkoutRevision(
-            workout: _workoutFromMap(workoutData),
+            workout: workout,
             change: WorkoutChange.values.byName(data['change'] as String),
             recordedAt: (data['recordedAt'] as Timestamp).toDate(),
           ),
@@ -79,43 +88,56 @@ class WorkoutRepository {
     return allRevisions;
   }
 
-  // Listen for real-time workout changes.
   Stream<List<WorkoutRevision>> watchRevisions() {
     return _workouts.snapshots().asyncMap(
       (snapshot) => loadRevisions(snapshot: snapshot),
     );
   }
 
-  // Convert a Workout object into Firestore data.
-  Map<String, dynamic> _workoutToMap(Workout workout) {
+  Future<Map<String, dynamic>> _workoutToMap(Workout workout) async {
+    final uid = _uid;
+
+    final exercises = await Future.wait(
+      workout.exercises.map((exercise) async {
+        String? photoPath = exercise.photo?.storagePath;
+
+        if (exercise.photo != null && photoPath == null) {
+          photoPath = await _photos.uploadWorkoutPhoto(
+            uid: uid,
+            workoutId: workout.id.toString(),
+            photo: exercise.photo!,
+          );
+        }
+
+        return <String, dynamic>{
+          'name': exercise.name,
+          'sets': [
+            for (final set in exercise.sets)
+              {'reps': set.reps, 'weight': set.weight, 'unit': set.unit.name},
+          ],
+          if (photoPath != null) 'photoPath': photoPath,
+        };
+      }),
+    );
+
     return {
       'id': workout.id,
       'performedAt': Timestamp.fromDate(workout.performedAt),
       'durationMinutes': workout.durationMinutes,
-      'exercises': [
-        for (final exercise in workout.exercises)
-          {
-            'name': exercise.name,
-            'sets': [
-              for (final set in exercise.sets)
-                {'reps': set.reps, 'weight': set.weight, 'unit': set.unit.name},
-            ],
-          },
-      ],
+      'exercises': exercises,
     };
   }
 
-  // Convert Firestore data into a Workout object.
-  Workout _workoutFromMap(Map<String, dynamic> data) {
+  Future<Workout> _workoutFromMap(Map<String, dynamic> data) async {
     final exercises = <WorkoutExercise>[];
 
-    for (final exerciseData in data['exercises'] as List<dynamic>) {
-      final exercise = Map<String, dynamic>.from(exerciseData as Map);
+    for (final rawExercise in data['exercises'] as List<dynamic>) {
+      final exercise = Map<String, dynamic>.from(rawExercise as Map);
 
       final sets = <WorkoutSet>[];
 
-      for (final setData in exercise['sets'] as List<dynamic>) {
-        final set = Map<String, dynamic>.from(setData as Map);
+      for (final rawSet in exercise['sets'] as List<dynamic>) {
+        final set = Map<String, dynamic>.from(rawSet as Map);
 
         sets.add(
           WorkoutSet(
@@ -126,8 +148,20 @@ class WorkoutRepository {
         );
       }
 
+      WorkoutPhoto? photo;
+
+      final photoPath = exercise['photoPath'] as String?;
+
+      if (photoPath != null) {
+        photo = await _photos.load(photoPath);
+      }
+
       exercises.add(
-        WorkoutExercise(name: exercise['name'] as String, sets: sets),
+        WorkoutExercise(
+          name: exercise['name'] as String,
+          sets: sets,
+          photo: photo,
+        ),
       );
     }
 
