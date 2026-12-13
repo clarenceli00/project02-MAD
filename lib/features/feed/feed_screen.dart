@@ -27,6 +27,30 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
+  bool _loadingMore = false;
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !widget.repository.hasMorePosts) {
+      return;
+    }
+
+    setState(() => _loadingMore = true);
+
+    try {
+      await widget.repository.loadMorePosts();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load more posts.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
   Future<void> _toggleLike(WorkoutPost post) async {
     try {
       await widget.repository.toggleLike(post);
@@ -34,7 +58,7 @@ class _FeedScreenState extends State<FeedScreen> {
       if (mounted) {
         setState(post.engagement.toggleLike);
       }
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(
@@ -58,7 +82,7 @@ class _FeedScreenState extends State<FeedScreen> {
               );
 
               return true;
-            } catch (e) {
+            } catch (error) {
               return false;
             }
           },
@@ -134,7 +158,7 @@ class _FeedScreenState extends State<FeedScreen> {
                                 if (dialogContext.mounted) {
                                   Navigator.of(dialogContext).pop();
                                 }
-                              } catch (_) {
+                              } catch (error) {
                                 if (dialogContext.mounted) {
                                   ScaffoldMessenger.of(
                                     dialogContext,
@@ -160,7 +184,7 @@ class _FeedScreenState extends State<FeedScreen> {
           ],
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not load hidden users.')),
@@ -191,8 +215,10 @@ class _FeedScreenState extends State<FeedScreen> {
                   label: const Text('Hidden users'),
                 ),
               ),
+
               if (widget.posts.isEmpty)
                 const Center(child: Text('No posts yet. Share a workout!')),
+
               for (final post in widget.posts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -229,6 +255,25 @@ class _FeedScreenState extends State<FeedScreen> {
                           ),
                         ],
                       ],
+                    ),
+                  ),
+                ),
+
+              // Show pagination only when more records are available.
+              if (widget.repository.hasMorePosts)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: OutlinedButton.icon(
+                    onPressed: _loadingMore ? null : _loadMore,
+                    icon: _loadingMore
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.expand_more),
+                    label: Text(
+                      _loadingMore ? 'Loading...' : 'Load more posts',
                     ),
                   ),
                 ),
