@@ -47,15 +47,38 @@ class PhotoStorageRepository {
     return path;
   }
 
+  // Upload or replace the current user's profile photo.
+  Future<String> uploadProfilePhoto({
+    required String uid,
+    required WorkoutPhoto photo,
+  }) async {
+    final path = 'profile_photos/$uid/avatar.png';
+
+    await _upload(path, photo);
+
+    return path;
+  }
+
+  // Load the current user's saved profile photo.
+  Future<WorkoutPhoto?> loadProfilePhoto(String uid) async {
+    final path = 'profile_photos/$uid/avatar.png';
+
+    return load(path);
+  }
+
+  // Delete the current user's profile photo.
+  Future<void> deleteProfilePhoto(String uid) async {
+    final path = 'profile_photos/$uid/avatar.png';
+
+    await delete(path);
+  }
+
   // Upload image bytes to Firebase Storage.
   Future<void> _upload(
     String path,
     WorkoutPhoto photo, {
     void Function(double)? onProgress,
   }) async {
-    // IMPORTANT:
-    // Firebase Storage on Web needs a regular Uint8List,
-    // not an unmodifiable byte-array view.
     final Uint8List bytes = Uint8List.fromList(photo.bytes);
 
     if (bytes.isEmpty || bytes.length > _maxPhotoBytes) {
