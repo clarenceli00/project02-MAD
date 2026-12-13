@@ -69,6 +69,106 @@ class _FeedScreenState extends State<FeedScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _hideAuthor(WorkoutPost post) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hide posts from this user?'),
+        content: Text(
+          'Posts by ${post.author} will be hidden from your Feed. '
+          'This does not stop them from viewing your public posts.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hide posts'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await widget.repository.hideAuthor(post);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not hide this user.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openHiddenAuthors() async {
+    try {
+      final authors = await widget.repository.getHiddenAuthors();
+
+      if (!mounted) return;
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Hidden users'),
+          content: SizedBox(
+            width: 320,
+            child: authors.isEmpty
+                ? const Text('You have not hidden anyone.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final author in authors)
+                        ListTile(
+                          title: Text(author.name),
+                          trailing: TextButton(
+                            onPressed: () async {
+                              try {
+                                await widget.repository.unhideAuthor(
+                                  author.uid,
+                                );
+
+                                if (dialogContext.mounted) {
+                                  Navigator.of(dialogContext).pop();
+                                }
+                              } catch (_) {
+                                if (dialogContext.mounted) {
+                                  ScaffoldMessenger.of(
+                                    dialogContext,
+                                  ).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Could not unhide user.'),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            child: const Text('Unhide'),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load hidden users.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final localizations = MaterialLocalizations.of(context);
@@ -83,6 +183,14 @@ class _FeedScreenState extends State<FeedScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _openHiddenAuthors,
+                  icon: const Icon(Icons.visibility_off_outlined),
+                  label: const Text('Hidden users'),
+                ),
+              ),
               if (widget.posts.isEmpty)
                 const Center(child: Text('No posts yet. Share a workout!')),
               for (final post in widget.posts)
@@ -100,23 +208,28 @@ class _FeedScreenState extends State<FeedScreen> {
                     engagement: post.engagement,
                     onToggleLike: () => _toggleLike(post),
                     onOpenComments: () => _openComments(post),
-                    actions: post.authorUid != currentUid
-                        ? null
-                        : PopupMenuButton<VoidCallback>(
-                            tooltip: 'Post options',
-                            onSelected: (action) => action(),
-                            itemBuilder: (_) => [
-                              if (post.photo != null && post.hasTextContent)
-                                PopupMenuItem(
-                                  value: () => widget.onRemovePhoto(post),
-                                  child: const Text('Remove Photo'),
-                                ),
-                              PopupMenuItem(
-                                value: () => widget.onDeletePost(post),
-                                child: const Text('Delete Post'),
-                              ),
-                            ],
+                    actions: PopupMenuButton<VoidCallback>(
+                      tooltip: 'Post options',
+                      onSelected: (action) => action(),
+                      itemBuilder: (_) => [
+                        if (post.authorUid != currentUid)
+                          PopupMenuItem(
+                            value: () => _hideAuthor(post),
+                            child: const Text('Hide posts from this user'),
+                          )
+                        else ...[
+                          if (post.photo != null && post.hasTextContent)
+                            PopupMenuItem(
+                              value: () => widget.onRemovePhoto(post),
+                              child: const Text('Remove Photo'),
+                            ),
+                          PopupMenuItem(
+                            value: () => widget.onDeletePost(post),
+                            child: const Text('Delete Post'),
                           ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
             ],
