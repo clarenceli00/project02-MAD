@@ -8,6 +8,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../photos/photo_storage_repository.dart';
 import 'workout_post.dart';
 
+typedef HiddenFeedAuthor = ({String uid, String name});
+
 class FeedRepository {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -26,6 +28,36 @@ class FeedRepository {
   CollectionReference<Map<String, dynamic>> get _posts =>
       _db.collection('posts');
 
+  CollectionReference<Map<String, dynamic>> get _hiddenAuthors =>
+      _db.collection('users').doc(_uid).collection('hiddenFeedAuthors');
+
+  Future<void> hideAuthor(WorkoutPost post) async {
+    if (post.authorUid == _uid) {
+      throw StateError('You cannot hide your own posts.');
+    }
+
+    await _hiddenAuthors.doc(post.authorUid).set({
+      'authorName': post.author,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> unhideAuthor(String authorUid) async {
+    await _hiddenAuthors.doc(authorUid).delete();
+  }
+
+  Future<List<HiddenFeedAuthor>> getHiddenAuthors() async {
+    final snapshot = await _hiddenAuthors.get();
+
+    return [
+      for (final doc in snapshot.docs)
+        (
+          uid: doc.id,
+          name: (doc.data()['authorName'] as String?) ?? 'Unknown user',
+        ),
+    ];
+  }
+
   Stream<List<WorkoutPost>> watchPosts() {
     final uid = _uid;
 
@@ -35,14 +67,18 @@ class FeedRepository {
 
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? ownSub;
 
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? hiddenSub;
+
     QuerySnapshot<Map<String, dynamic>>? publicSnapshot;
 
     QuerySnapshot<Map<String, dynamic>>? ownSnapshot;
 
+    Set<String>? hiddenUids;
+
     int version = 0;
 
     Future<void> update() async {
-      if (publicSnapshot == null || ownSnapshot == null) {
+      if (publicSnapshot == null || ownSnapshot == null || hiddenUids == null) {
         return;
       }
 
@@ -72,8 +108,12 @@ class FeedRepository {
             return bt.compareTo(at);
           });
 
+        final visibleRecords = records.where(
+          (doc) => !hiddenUids!.contains(doc.data()['authorUid']),
+        );
+
         final posts = await Future.wait(
-          records.take(50).map((doc) => _fromDocument(doc, uid)),
+          visibleRecords.take(50).map((doc) => _fromDocument(doc, uid)),
         );
 
         if (!controller.isClosed && version == currentVersion) {
@@ -97,6 +137,11 @@ class FeedRepository {
               update();
             }, onError: controller.addError);
 
+        hiddenSub = _hiddenAuthors.snapshots().listen((value) {
+          hiddenUids = value.docs.map((doc) => doc.id).toSet();
+          update();
+        }, onError: controller.addError);
+
         ownSub = _posts
             .where('authorUid', isEqualTo: uid)
             .limit(50)
@@ -109,6 +154,7 @@ class FeedRepository {
       onCancel: () async {
         await publicSub?.cancel();
         await ownSub?.cancel();
+        await hiddenSub?.cancel();
       },
     );
 
