@@ -24,6 +24,51 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _isLoading = false;
   String? _errorMessage;
 
+  // Sign in using a Google account.
+  Future<void> _signInWithGoogle() async {
+    if (_isLoading) return;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      // Open Google's sign-in window.
+      await _auth.signInWithGoogle();
+
+      // AuthGate automatically opens the home screen.
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        if (e.code == 'popup-closed-by-user' ||
+            e.code == 'cancelled-popup-request') {
+          _errorMessage = 'Google sign-in was cancelled.';
+        } else if (e.code == 'popup-blocked') {
+          _errorMessage = 'Please allow popups in Chrome.';
+        } else if (e.code == 'account-exists-with-different-credential') {
+          _errorMessage =
+              'An account already exists. Try your original sign-in method.';
+        } else {
+          _errorMessage = e.message ?? 'Google sign-in failed.';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Could not sign in with Google.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _email.dispose();
@@ -173,17 +218,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
                   // Google sign-in (to be implemented later).
                   OutlinedButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Google sign-in is not implemented yet.',
-                            ),
-                          ),
-                        );
-                    },
+                    onPressed: _isLoading ? null : _signInWithGoogle,
                     child: const Text('Continue with Google'),
                   ),
 
