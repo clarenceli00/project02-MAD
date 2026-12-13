@@ -223,6 +223,43 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Future<bool> _changeWorkoutStatus(int id, {required bool deleted}) async {
+    final revisions = _workoutHistory.revisionsFor(id);
+
+    if (revisions.isEmpty) return false;
+
+    final isDeleted = revisions.last.change == WorkoutChange.deleted;
+
+    if (isDeleted == deleted) return false;
+
+    final now = DateTime.now();
+
+    final revision = WorkoutRevision(
+      workout: revisions.last.workout,
+      change: deleted ? WorkoutChange.deleted : WorkoutChange.restored,
+      recordedAt: now,
+    );
+
+    try {
+      await _workoutRepository.saveRevision(revision);
+
+      if (!mounted) return false;
+
+      setState(() {
+        if (deleted) {
+          _workoutHistory.delete(id, now);
+        } else {
+          _workoutHistory.restore(id, now);
+        }
+      });
+
+      return true;
+    } catch (e) {
+      debugPrint('Workout status update failed: $e');
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = _destinations[_selectedIndex].label;
@@ -274,12 +311,11 @@ class _AppShellState extends State<AppShell> {
                     LogScreen(
                       history: _workoutHistory,
                       onWorkoutSaved: _saveWorkout,
-                      onWorkoutDeleted: (id) => setState(
-                        () => _workoutHistory.delete(id, DateTime.now()),
-                      ),
-                      onWorkoutRestored: (id) => setState(
-                        () => _workoutHistory.restore(id, DateTime.now()),
-                      ),
+                      onWorkoutDeleted: (id) =>
+                          _changeWorkoutStatus(id, deleted: true),
+                      onWorkoutRestored: (id) =>
+                          _changeWorkoutStatus(id, deleted: false),
+
                       onNextWorkout: _openNextWorkout,
                       preferredWeightUnit: _preferredWeightUnit,
                     )
