@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
 
 import '../features/challenges/challenges_screen.dart';
@@ -75,6 +76,17 @@ class _AppShellState extends State<AppShell> {
     _workoutSubscription?.cancel();
     _feedSubscription?.cancel();
     super.dispose();
+  }
+
+  Future<void> _trackEvent(String name, Map<String, Object> parameters) async {
+    try {
+      await FirebaseAnalytics.instance.logEvent(
+        name: name,
+        parameters: parameters,
+      );
+    } catch (e) {
+      debugPrint('Analytics event failed: $e');
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -208,6 +220,8 @@ class _AppShellState extends State<AppShell> {
     try {
       await _feedRepository.create(post);
 
+      unawaited(_trackEvent('post_shared', {'audience': post.audience.name}));
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -235,10 +249,10 @@ class _AppShellState extends State<AppShell> {
 
     if (!mounted || workout == null) return;
 
-    await _saveWorkout(workout);
+    await _saveWorkout(workout, source: 'next_workout');
   }
 
-  Future<void> _saveWorkout(Workout workout) async {
+  Future<void> _saveWorkout(Workout workout, {String source = 'log'}) async {
     final now = DateTime.now();
 
     final previousRevisions = _workoutHistory.revisionsFor(workout.id);
@@ -262,6 +276,13 @@ class _AppShellState extends State<AppShell> {
       setState(() {
         _workoutHistory.save(workout, now);
       });
+
+      unawaited(
+        _trackEvent('workout_saved', {
+          'source': source,
+          'exercise_count': workout.exercises.length,
+        }),
+      );
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Workout saved successfully!')),
