@@ -109,7 +109,7 @@ class _LogScreenState extends State<LogScreen> {
           ),
           if (deleted)
             PopupMenuItem(
-              value: () => widget.onWorkoutRestored(workout.id),
+              value: () => _restore(workout.id),
               child: const Text('Restore Workout'),
             )
           else
