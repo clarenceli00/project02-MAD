@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../features/challenges/challenges_screen.dart';
+import '../features/feed/feed_repository.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/feed/share_workout_screen.dart';
 import '../features/feed/workout_post.dart';
@@ -43,14 +44,19 @@ class _AppShellState extends State<AppShell> {
   int _selectedIndex = _feedTabIndex;
 
   String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
+
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
 
   final _profileRepository = ProfileRepository();
   final _workoutRepository = WorkoutRepository();
+  final _feedRepository = FeedRepository();
   final _workoutHistory = WorkoutHistory();
-  final _posts = <WorkoutPost>[];
+
+  List<WorkoutPost> _posts = [];
 
   StreamSubscription<List<WorkoutRevision>>? _workoutSubscription;
+
+  StreamSubscription<List<WorkoutPost>>? _feedSubscription;
 
   bool _isLoadingWorkouts = true;
   String? _workoutLoadError;
@@ -58,13 +64,16 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+
     _loadProfile();
     _listenToWorkouts();
+    _listenToFeed();
   }
 
   @override
   void dispose() {
     _workoutSubscription?.cancel();
+    _feedSubscription?.cancel();
     super.dispose();
   }
 
@@ -132,32 +141,44 @@ class _AppShellState extends State<AppShell> {
     _listenToWorkouts();
   }
 
-  void _deletePost(WorkoutPost post) {
-    if (!_posts.contains(post)) return;
+  void _listenToFeed() {
+    _feedSubscription = _feedRepository.watchPosts().listen(
+      (posts) {
+        if (!mounted) return;
 
-    setState(() => _posts.remove(post));
+        setState(() {
+          _posts = posts;
+        });
+      },
+      onError: (Object error) {
+        debugPrint('Feed synchronization failed: $error');
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Post deleted.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              if (!mounted || _posts.contains(post)) return;
+        if (!mounted) return;
 
-              final index = _posts.indexWhere(
-                (other) => other.createdAt.isBefore(post.createdAt),
-              );
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load the feed.')),
+        );
+      },
+    );
+  }
 
-              setState(
-                () => _posts.insert(index < 0 ? _posts.length : index, post),
-              );
-            },
-          ),
-        ),
-      );
+  Future<void> _deletePost(WorkoutPost post) async {
+    try {
+      await _feedRepository.delete(post);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Post deleted.')));
+    } catch (e) {
+      debugPrint('Post deletion failed: $e');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not delete post.')));
+    }
   }
 
   void _removePostPhoto(WorkoutPost post) {
@@ -184,11 +205,22 @@ class _AppShellState extends State<AppShell> {
 
     if (!mounted || post == null) return;
 
-    setState(() => _posts.insert(0, post));
+    try {
+      await _feedRepository.create(post);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Post added to your preview feed.')),
-    );
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Post shared successfully.')),
+      );
+    } catch (e) {
+      debugPrint('Post sharing failed: $e');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Could not share post.')));
+    }
   }
 
   Future<void> _openNextWorkout() async {
@@ -212,6 +244,7 @@ class _AppShellState extends State<AppShell> {
     final previousRevisions = _workoutHistory.revisionsFor(workout.id);
 
     final previewHistory = WorkoutHistory();
+
     previewHistory.loadRevisions(previousRevisions);
     previewHistory.save(workout, now);
 
@@ -279,6 +312,7 @@ class _AppShellState extends State<AppShell> {
       return true;
     } catch (e) {
       debugPrint('Workout status update failed: $e');
+
       return false;
     }
   }
@@ -286,6 +320,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final title = _destinations[_selectedIndex].label;
+
     final workouts = _workoutHistory.activeWorkouts;
 
     return Scaffold(
@@ -327,6 +362,7 @@ class _AppShellState extends State<AppShell> {
                     FeedScreen(
                       posts: _posts,
                       displayName: _displayName,
+                      repository: _feedRepository,
                       onDeletePost: _deletePost,
                       onRemovePhoto: _removePostPhoto,
                     )
@@ -367,7 +403,9 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() {
+            _selectedIndex = index;
+          });
         },
         destinations: _destinations,
       ),
