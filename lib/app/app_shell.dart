@@ -1,2 +1,184 @@
-// TODO: Build the signed-in shell with Feed, Log, Challenges, Progress, and Profile tabs.
-// Open Feed by default, preserve each tab's state when switching, and open editors as separate routes.
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../features/challenges/challenges_screen.dart';
+import '../features/feed/feed_screen.dart';
+import '../features/feed/share_workout_screen.dart';
+import '../features/feed/workout_post.dart';
+import '../features/next_workout/next_workout_screen.dart';
+import '../features/profile/profile_screen.dart';
+import '../features/progress/progress_screen.dart';
+import '../features/workouts/log_screen.dart';
+import '../features/workouts/workout.dart';
+import '../features/workouts/workout_history.dart';
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, this.onSignOut});
+
+  final VoidCallback? onSignOut;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  static const _feedTabIndex = 0;
+  static const _logTabIndex = 1;
+  static const _challengesTabIndex = 2;
+  static const _progressTabIndex = 3;
+  static const _profileTabIndex = 4;
+  static const _destinations = [
+    NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
+    NavigationDestination(icon: Icon(Icons.fitness_center), label: 'Log'),
+    NavigationDestination(icon: Icon(Icons.flag_outlined), label: 'Challenges'),
+    NavigationDestination(icon: Icon(Icons.show_chart), label: 'Progress'),
+    NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
+  ];
+
+  int _selectedIndex = _feedTabIndex;
+  // TODO: Assign once per account and load the saved profile from Firestore.
+  String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
+  WeightUnit _preferredWeightUnit = WeightUnit.lb;
+  final _workoutHistory = WorkoutHistory();
+  final _posts = <WorkoutPost>[];
+
+  void _deletePost(WorkoutPost post) {
+    if (!_posts.contains(post)) return;
+    setState(() => _posts.remove(post));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Post deleted.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              if (!mounted || _posts.contains(post)) return;
+              final index = _posts.indexWhere(
+                (other) => other.createdAt.isBefore(post.createdAt),
+              );
+              setState(
+                () => _posts.insert(index < 0 ? _posts.length : index, post),
+              );
+            },
+          ),
+        ),
+      );
+  }
+
+  void _removePostPhoto(WorkoutPost post) {
+    final index = _posts.indexOf(post);
+    if (index < 0 || post.photo == null || !post.hasTextContent) return;
+    setState(() => _posts[index] = post.withoutPhoto());
+  }
+
+  Future<void> _openNewPost() async {
+    final post = await Navigator.of(context).push<WorkoutPost>(
+      MaterialPageRoute<WorkoutPost>(
+        builder: (_) => ShareWorkoutScreen(
+          workouts: _workoutHistory.activeWorkouts,
+          author: _displayName,
+        ),
+      ),
+    );
+    if (!mounted || post == null) return;
+    setState(() => _posts.insert(0, post));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Post added to your preview feed.')),
+    );
+  }
+
+  Future<void> _openNextWorkout() async {
+    final workout = await Navigator.of(context).push<Workout>(
+      MaterialPageRoute<Workout>(
+        builder: (_) => NextWorkoutScreen(
+          workouts: _workoutHistory.activeWorkouts,
+          preferredWeightUnit: _preferredWeightUnit,
+        ),
+      ),
+    );
+    if (!mounted || workout == null) return;
+    _saveWorkout(workout);
+  }
+
+  void _saveWorkout(Workout workout) {
+    // TODO: Load and save workout history through WorkoutRepository.
+    setState(() => _workoutHistory.save(workout, DateTime.now()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _destinations[_selectedIndex].label;
+    final workouts = _workoutHistory.activeWorkouts;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (_selectedIndex == _feedTabIndex)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: TextButton.icon(
+                onPressed: _openNewPost,
+                icon: const Icon(Icons.add),
+                label: const Text('New Post'),
+              ),
+            ),
+        ],
+      ),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          for (final (index, destination) in _destinations.indexed)
+            if (index == _feedTabIndex)
+              FeedScreen(
+                posts: _posts,
+                displayName: _displayName,
+                onDeletePost: _deletePost,
+                onRemovePhoto: _removePostPhoto,
+              )
+            else if (index == _logTabIndex)
+              LogScreen(
+                history: _workoutHistory,
+                onWorkoutSaved: _saveWorkout,
+                onWorkoutDeleted: (id) =>
+                    setState(() => _workoutHistory.delete(id, DateTime.now())),
+                onWorkoutRestored: (id) =>
+                    setState(() => _workoutHistory.restore(id, DateTime.now())),
+                onNextWorkout: _openNextWorkout,
+                preferredWeightUnit: _preferredWeightUnit,
+              )
+            else if (index == _challengesTabIndex)
+              ChallengesScreen(workouts: workouts)
+            else if (index == _progressTabIndex)
+              ProgressScreen(
+                workouts: workouts,
+                weightUnit: _preferredWeightUnit,
+                onNextWorkout: _openNextWorkout,
+              )
+            else if (index == _profileTabIndex)
+              ProfileScreen(
+                displayName: _displayName,
+                onSignOut: widget.onSignOut,
+                onProfileSaved: (name, unit) {
+                  setState(() {
+                    _displayName = name;
+                    _preferredWeightUnit = unit;
+                  });
+                },
+              )
+            else
+              Center(child: Text('${destination.label} is coming soon.')),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
+        },
+        destinations: _destinations,
+      ),
+    );
+  }
+}
