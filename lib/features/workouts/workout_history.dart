@@ -45,6 +45,21 @@ class WorkoutRevision {
 class WorkoutHistory {
   final _revisionsById = <int, List<WorkoutRevision>>{};
 
+  void loadRevisions(List<WorkoutRevision> revisions) {
+    // Clear the current workout history.
+    _revisionsById.clear();
+
+    // Restore revisions in chronological order.
+    final sortedRevisions = List<WorkoutRevision>.from(revisions)
+      ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+
+    for (final revision in sortedRevisions) {
+      final history = _revisionsById.putIfAbsent(revision.workout.id, () => []);
+
+      _record(history, revision.workout, revision.change, revision.recordedAt);
+    }
+  }
+
   List<Workout> get activeWorkouts => _workouts(deleted: false);
   List<Workout> get deletedWorkouts => _workouts(deleted: true);
 
