@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -12,16 +11,24 @@ typedef HiddenFeedAuthor = ({String uid, String name});
 
 class FeedRepository {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
-
   final PhotoStorageRepository _photos = PhotoStorageRepository();
+
+  static const int _pageSize = 20;
+
+  Future<void> Function()? _loadNextPage;
+  bool _hasMorePosts = false;
+
+  bool get hasMorePosts => _hasMorePosts;
+
+  Future<void> loadMorePosts() async {
+    await _loadNextPage?.call();
+  }
 
   String get _uid {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-
     if (uid == null) {
       throw StateError('Sign in to use the feed.');
     }
-
     return uid;
   }
 
@@ -61,24 +68,34 @@ class FeedRepository {
   Stream<List<WorkoutPost>> watchPosts() {
     final uid = _uid;
 
-    late StreamController<List<WorkoutPost>> controller;
+    late final StreamController<List<WorkoutPost>> controller;
 
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? publicSub;
-
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? ownSub;
-
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? hiddenSub;
 
     QuerySnapshot<Map<String, dynamic>>? publicSnapshot;
-
     QuerySnapshot<Map<String, dynamic>>? ownSnapshot;
 
+    final publicOlder = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    final ownOlder = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+
+    QueryDocumentSnapshot<Map<String, dynamic>>? publicCursor;
+    QueryDocumentSnapshot<Map<String, dynamic>>? ownCursor;
+
     Set<String>? hiddenUids;
+
+    bool publicHasMore = false;
+    bool ownHasMore = false;
+    bool loadingPage = false;
 
     int version = 0;
 
     Future<void> update() async {
-      if (publicSnapshot == null || ownSnapshot == null || hiddenUids == null) {
+      if (controller.isClosed ||
+          publicSnapshot == null ||
+          ownSnapshot == null ||
+          hiddenUids == null) {
         return;
       }
 
@@ -86,6 +103,11 @@ class FeedRepository {
 
       final docs = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
 
+      // Keep previously fetched pages.
+      docs.addAll(publicOlder);
+      docs.addAll(ownOlder);
+
+      // Live documents take priority over older cached copies.
       for (final doc in publicSnapshot!.docs) {
         docs[doc.id] = doc;
       }
@@ -99,59 +121,146 @@ class FeedRepository {
           ..sort((a, b) {
             final at =
                 (a.data()['createdAt'] as Timestamp?)?.toDate() ??
-                DateTime.now();
+                DateTime.fromMillisecondsSinceEpoch(0);
 
             final bt =
                 (b.data()['createdAt'] as Timestamp?)?.toDate() ??
-                DateTime.now();
+                DateTime.fromMillisecondsSinceEpoch(0);
 
             return bt.compareTo(at);
           });
 
+        // Exclude posts from hidden authors.
         final visibleRecords = records.where(
           (doc) => !hiddenUids!.contains(doc.data()['authorUid']),
         );
 
         final posts = await Future.wait(
-          visibleRecords.take(50).map((doc) => _fromDocument(doc, uid)),
+          visibleRecords.map((doc) => _fromDocument(doc, uid)),
         );
 
         if (!controller.isClosed && version == currentVersion) {
           controller.add(posts);
         }
       } catch (error, stack) {
-        if (!controller.isClosed) {
+        if (!controller.isClosed && version == currentVersion) {
           controller.addError(error, stack);
         }
       }
     }
 
+    // Fetch additional pages using Firestore cursors.
+    Future<void> loadNextPage() async {
+      if (loadingPage ||
+          !_hasMorePosts ||
+          publicSnapshot == null ||
+          ownSnapshot == null) {
+        return;
+      }
+
+      loadingPage = true;
+
+      try {
+        // Load more public posts.
+        if (publicHasMore && publicCursor != null) {
+          final page = await _posts
+              .where('audience', isEqualTo: 'everyone')
+              .startAfterDocument(publicCursor!)
+              .limit(_pageSize)
+              .get();
+
+          for (final doc in page.docs) {
+            publicOlder[doc.id] = doc;
+          }
+
+          if (page.docs.isNotEmpty) {
+            publicCursor = page.docs.last;
+          }
+
+          publicHasMore = page.docs.length == _pageSize;
+        }
+
+        // Load more of the current user's posts.
+        if (ownHasMore && ownCursor != null) {
+          final page = await _posts
+              .where('authorUid', isEqualTo: uid)
+              .startAfterDocument(ownCursor!)
+              .limit(_pageSize)
+              .get();
+
+          for (final doc in page.docs) {
+            ownOlder[doc.id] = doc;
+          }
+
+          if (page.docs.isNotEmpty) {
+            ownCursor = page.docs.last;
+          }
+
+          ownHasMore = page.docs.length == _pageSize;
+        }
+
+        _hasMorePosts = publicHasMore || ownHasMore;
+
+        await update();
+      } finally {
+        loadingPage = false;
+      }
+    }
+
     controller = StreamController<List<WorkoutPost>>(
       onListen: () {
+        _hasMorePosts = false;
+        _loadNextPage = loadNextPage;
+
+        // Listen to the initial public page.
         publicSub = _posts
             .where('audience', isEqualTo: 'everyone')
-            .limit(50)
+            .limit(_pageSize)
             .snapshots()
-            .listen((value) {
-              publicSnapshot = value;
-              update();
+            .listen((snapshot) {
+              publicSnapshot = snapshot;
+
+              if (publicOlder.isEmpty) {
+                publicCursor = snapshot.docs.isEmpty
+                    ? null
+                    : snapshot.docs.last;
+
+                publicHasMore = snapshot.docs.length == _pageSize;
+              }
+
+              _hasMorePosts = publicHasMore || ownHasMore;
+              unawaited(update());
             }, onError: controller.addError);
 
-        hiddenSub = _hiddenAuthors.snapshots().listen((value) {
-          hiddenUids = value.docs.map((doc) => doc.id).toSet();
-          update();
-        }, onError: controller.addError);
-
+        // Listen to the initial personal page.
         ownSub = _posts
             .where('authorUid', isEqualTo: uid)
-            .limit(50)
+            .limit(_pageSize)
             .snapshots()
-            .listen((value) {
-              ownSnapshot = value;
-              update();
+            .listen((snapshot) {
+              ownSnapshot = snapshot;
+
+              if (ownOlder.isEmpty) {
+                ownCursor = snapshot.docs.isEmpty ? null : snapshot.docs.last;
+
+                ownHasMore = snapshot.docs.length == _pageSize;
+              }
+
+              _hasMorePosts = publicHasMore || ownHasMore;
+              unawaited(update());
             }, onError: controller.addError);
+
+        // Update the feed when hidden authors change.
+        hiddenSub = _hiddenAuthors.snapshots().listen((snapshot) {
+          hiddenUids = snapshot.docs.map((doc) => doc.id).toSet();
+          unawaited(update());
+        }, onError: controller.addError);
       },
       onCancel: () async {
+        version++;
+        _loadNextPage = null;
+        _hasMorePosts = false;
+
         await publicSub?.cancel();
         await ownSub?.cancel();
         await hiddenSub?.cancel();
