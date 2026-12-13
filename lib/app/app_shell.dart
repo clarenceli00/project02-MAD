@@ -69,7 +69,6 @@ class _AppShellState extends State<AppShell> {
 
       if (!mounted || profile == null) return;
 
-      // Update Clarence's existing UI with saved data.
       setState(() {
         _displayName = profile['displayName'] as String? ?? _displayName;
 
@@ -181,12 +180,47 @@ class _AppShellState extends State<AppShell> {
       ),
     );
     if (!mounted || workout == null) return;
-    _saveWorkout(workout);
+    await _saveWorkout(workout);
   }
 
-  void _saveWorkout(Workout workout) {
-    // TODO: Load and save workout history through WorkoutRepository.
-    setState(() => _workoutHistory.save(workout, DateTime.now()));
+  Future<void> _saveWorkout(Workout workout) async {
+    final now = DateTime.now();
+
+    final previousRevisions = _workoutHistory.revisionsFor(workout.id);
+
+    final previewHistory = WorkoutHistory();
+    previewHistory.loadRevisions(previousRevisions);
+    previewHistory.save(workout, now);
+
+    final updatedRevisions = previewHistory.revisionsFor(workout.id);
+
+    if (updatedRevisions.length == previousRevisions.length) {
+      return;
+    }
+
+    try {
+      await _workoutRepository.saveRevision(updatedRevisions.last);
+
+      if (!mounted) return;
+
+      setState(() {
+        _workoutHistory.save(workout, now);
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Workout saved successfully!')),
+      );
+    } catch (e) {
+      debugPrint('Workout save failed: $e');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save workout. Please try again.'),
+        ),
+      );
+    }
   }
 
   @override
