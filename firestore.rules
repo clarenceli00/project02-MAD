@@ -302,7 +302,8 @@ service cloud.firestore {
             'audience',
             'createdAt',
             'exercises',
-            'workoutSummary'
+            'workoutSummary',
+            'photoPath'
           ])
           && request.resource.data.keys().hasAll([
             'authorUid',
@@ -328,6 +329,13 @@ service cloud.firestore {
           && (
             request.resource.data.workoutSummary == null
             || request.resource.data.workoutSummary is string
+          )
+          && (
+            !request.resource.data.keys().hasAny(['photoPath'])
+            || request.resource.data.photoPath == null
+            || request.resource.data.photoPath ==
+              'post_photos/' + request.auth.uid + '/' +
+              postId + '/image.png'
           )
           && request.resource.data.createdAt == request.time;
 
