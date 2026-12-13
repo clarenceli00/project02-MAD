@@ -50,8 +50,18 @@ class _LogScreenState extends State<LogScreen> {
     );
   }
 
-  void _delete(Workout workout) {
-    widget.onWorkoutDeleted(workout.id);
+  Future<void> _delete(Workout workout) async {
+    final success = await widget.onWorkoutDeleted(workout.id);
+
+    if (!mounted) return;
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete workout.')),
+      );
+      return;
+    }
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -59,9 +69,7 @@ class _LogScreenState extends State<LogScreen> {
           content: const Text('Workout moved to Deleted Workouts.'),
           action: SnackBarAction(
             label: 'Undo',
-            onPressed: () {
-              if (mounted) widget.onWorkoutRestored(workout.id);
-            },
+            onPressed: () => _restore(workout.id),
           ),
         ),
       );
