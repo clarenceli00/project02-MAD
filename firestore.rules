@@ -273,5 +273,115 @@ service cloud.firestore {
         }
       }
     }
+
+    function canReadPost(postId) {
+      let p = get(
+        /databases/$(database)/documents/posts/$(postId)
+      ).data;
+
+      return signedIn()
+          && (
+            p.audience == 'everyone'
+            || p.authorUid == request.auth.uid
+          );
+    }
+
+    match /posts/{postId} {
+
+      allow get, list: if signedIn()
+          && (
+            resource.data.audience == 'everyone'
+            || resource.data.authorUid == request.auth.uid
+          );
+
+      allow create: if signedIn()
+          && request.resource.data.keys().hasOnly([
+            'authorUid',
+            'author',
+            'caption',
+            'audience',
+            'createdAt',
+            'exercises',
+            'workoutSummary'
+          ])
+          && request.resource.data.keys().hasAll([
+            'authorUid',
+            'author',
+            'caption',
+            'audience',
+            'createdAt',
+            'exercises',
+            'workoutSummary'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.author is string
+          && request.resource.data.author.size() > 0
+          && request.resource.data.author.size() <= 80
+          && request.resource.data.caption is string
+          && request.resource.data.caption.size() <= 280
+          && request.resource.data.audience in [
+            'onlyMe',
+            'everyone'
+          ]
+          && request.resource.data.exercises is list
+          && request.resource.data.exercises.size() <= 30
+          && (
+            request.resource.data.workoutSummary == null
+            || request.resource.data.workoutSummary is string
+          )
+          && request.resource.data.createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isOwner(
+        resource.data.authorUid
+      );
+
+      match /likes/{uid} {
+
+        allow get, list: if canReadPost(postId);
+
+        allow create: if isOwner(uid)
+            && canReadPost(postId)
+            && request.resource.data.keys().hasOnly([
+              'createdAt'
+            ])
+            && request.resource.data.createdAt == request.time;
+
+        allow delete: if isOwner(uid)
+            && canReadPost(postId);
+
+        allow update: if false;
+      }
+
+      match /comments/{commentId} {
+
+        allow get, list: if canReadPost(postId);
+
+        allow create: if canReadPost(postId)
+            && request.resource.data.keys().hasOnly([
+              'authorUid',
+              'author',
+              'body',
+              'createdAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'authorUid',
+              'author',
+              'body',
+              'createdAt'
+            ])
+            && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.author is string
+            && request.resource.data.author.size() > 0
+            && request.resource.data.author.size() <= 80
+            && request.resource.data.body is string
+            && request.resource.data.body.size() > 0
+            && request.resource.data.body.size() <= 280
+            && request.resource.data.createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
   }
 }
