@@ -4,9 +4,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function signedIn() {
+      return request.auth != null;
+    }
+
     function isOwner(uid) {
-      return request.auth != null
-          && request.auth.uid == uid;
+      return signedIn() && request.auth.uid == uid;
     }
 
     function validProfile() {
@@ -148,6 +151,123 @@ service cloud.firestore {
 
           allow create: if isOwner(uid)
               && validRevision();
+
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    match /challenges/{challengeId} {
+
+      allow get, list: if signedIn();
+
+      allow create: if signedIn()
+          && request.resource.data.keys().hasOnly([
+            'ownerUid',
+            'title',
+            'description',
+            'startsOn',
+            'endsOn',
+            'metric',
+            'target',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid',
+            'title',
+            'description',
+            'startsOn',
+            'endsOn',
+            'metric',
+            'target',
+            'createdAt'
+          ])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 60
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 240
+          && request.resource.data.metric in ['workouts', 'minutes']
+          && request.resource.data.target is int
+          && request.resource.data.target > 0
+          && request.resource.data.target <= 100000
+          && request.resource.data.startsOn is timestamp
+          && request.resource.data.endsOn is timestamp
+          && request.resource.data.endsOn >=
+              request.resource.data.startsOn
+          && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+
+      match /members/{uid} {
+
+        allow get, list: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+            && request.resource.data.keys().hasOnly([
+              'joinedAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'joinedAt'
+            ])
+            && request.resource.data.joinedAt == request.time
+            && request.time >= get(
+              /databases/$(database)/documents/challenges/$(challengeId)
+            ).data.startsOn
+            && request.time < get(
+              /databases/$(database)/documents/challenges/$(challengeId)
+            ).data.endsOn + duration.value(1, 'd');
+
+        allow update, delete: if false;
+
+        match /submissions/{workoutId} {
+
+          allow get, list: if isOwner(uid);
+
+          allow create: if isOwner(uid)
+              && exists(
+                /databases/$(database)/documents/challenges/$(challengeId)/members/$(uid)
+              )
+              && exists(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              )
+              && request.resource.data.keys().hasOnly([
+                'workoutId',
+                'credit',
+                'submittedAt'
+              ])
+              && request.resource.data.keys().hasAll([
+                'workoutId',
+                'credit',
+                'submittedAt'
+              ])
+              && request.resource.data.workoutId == workoutId
+              && request.resource.data.credit is int
+              && request.resource.data.credit > 0
+              && request.resource.data.submittedAt == request.time
+              && get(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              ).data.deleted == false
+              && get(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              ).data.performedAt >= get(
+                /databases/$(database)/documents/challenges/$(challengeId)
+              ).data.startsOn
+              && get(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              ).data.performedAt <= get(
+                /databases/$(database)/documents/challenges/$(challengeId)
+              ).data.endsOn
+              && request.resource.data.credit == (
+                get(
+                  /databases/$(database)/documents/challenges/$(challengeId)
+                ).data.metric == 'workouts'
+                ? 1
+                : get(
+                  /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+                ).data.durationMinutes
+              );
 
           allow update, delete: if false;
         }
