@@ -7,10 +7,12 @@ class PostCommentsScreen extends StatefulWidget {
     super.key,
     required this.engagement,
     required this.displayName,
+    required this.onSubmit,
   });
 
   final WorkoutPostEngagement engagement;
   final String displayName;
+  final Future<bool> Function(String body) onSubmit;
 
   @override
   State<PostCommentsScreen> createState() => _PostCommentsScreenState();
@@ -20,6 +22,8 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
   final _comment = TextEditingController();
   final _scroll = ScrollController();
 
+  bool _isSubmitting = false;
+
   @override
   void dispose() {
     _comment.dispose();
@@ -27,15 +31,38 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
     super.dispose();
   }
 
-  void _postComment() {
-    if (!widget.engagement.addComment(
-      author: widget.displayName,
-      body: _comment.text,
-    )) {
+  Future<void> _postComment() async {
+    if (_isSubmitting) return;
+
+    final message = _comment.text.trim();
+    if (message.isEmpty) return;
+
+    setState(() => _isSubmitting = true);
+
+    bool saved = false;
+
+    try {
+      saved = await widget.onSubmit(message);
+    } catch (e) {
+      saved = false;
+    }
+
+    if (!mounted) return;
+
+    setState(() => _isSubmitting = false);
+
+    if (!saved) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not save comment.')));
       return;
     }
+
+    widget.engagement.addComment(author: widget.displayName, body: message);
+
     _comment.clear();
     setState(() {});
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _scroll.hasClients) {
         _scroll.animateTo(
@@ -50,6 +77,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
   @override
   Widget build(BuildContext context) {
     final comments = widget.engagement.comments;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Comments')),
       body: SafeArea(
@@ -69,6 +97,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                           separatorBuilder: (_, _) => const Divider(),
                           itemBuilder: (context, index) {
                             final comment = comments[index];
+
                             return ListTile(
                               leading: const CircleAvatar(
                                 child: Icon(Icons.person_outline),
@@ -105,7 +134,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                         valueListenable: _comment,
                         builder: (context, value, child) => IconButton.filled(
                           tooltip: 'Post comment',
-                          onPressed: value.text.trim().isEmpty
+                          onPressed: value.text.trim().isEmpty || _isSubmitting
                               ? null
                               : _postComment,
                           icon: const Icon(Icons.send_outlined),
