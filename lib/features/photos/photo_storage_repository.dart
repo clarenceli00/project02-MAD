@@ -1,47 +1,30 @@
-import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
 import 'workout_photo.dart';
 
 class PhotoStorageRepository {
-  static const int maxPhotoBytes = 5 * 1024 * 1024;
+  final FirebaseStorage _storage = FirebaseStorage.instance;
 
-  static FirebaseStorage get storage {
-    final projectId = Firebase.app().options.projectId;
+  // Used by main.dart to connect to the Storage emulator.
+  static FirebaseStorage get storage => FirebaseStorage.instance;
 
-    return FirebaseStorage.instanceFor(
-      bucket: 'gs://$projectId.firebasestorage.app',
-    );
-  }
+  static const int _maxPhotoBytes = 5 * 1024 * 1024;
 
-  final Map<String, Future<WorkoutPhoto?>> _cache = {};
+  final Map<String, WorkoutPhoto> _cache = {};
 
-  Future<String> uploadPostPhoto({
-    required String uid,
-    required String postId,
-    required WorkoutPhoto photo,
-    void Function(double progress)? onProgress,
-  }) async {
-    final path = 'post_photos/$uid/$postId/image.png';
-
-    await _upload(path, photo, onProgress: onProgress);
-
-    return path;
-  }
-
+  // Upload a photo attached to a workout exercise.
   Future<String> uploadWorkoutPhoto({
     required String uid,
     required String workoutId,
     required WorkoutPhoto photo,
-    void Function(double progress)? onProgress,
+    void Function(double)? onProgress,
   }) async {
-    final photoId = FirebaseFirestore.instance
-        .collection('photo_identifiers')
-        .doc()
-        .id;
+    final photoId =
+        '${DateTime.now().microsecondsSinceEpoch}_'
+        '${Random().nextInt(1000000000)}';
 
     final path = 'workout_photos/$uid/$workoutId/$photoId.png';
 
@@ -50,47 +33,77 @@ class PhotoStorageRepository {
     return path;
   }
 
+  // Upload a photo attached to a Feed post.
+  Future<String> uploadPostPhoto({
+    required String uid,
+    required String postId,
+    required WorkoutPhoto photo,
+    void Function(double)? onProgress,
+  }) async {
+    final path = 'post_photos/$uid/$postId/image.png';
+
+    await _upload(path, photo, onProgress: onProgress);
+
+    return path;
+  }
+
+  // Upload image bytes to Firebase Storage.
   Future<void> _upload(
     String path,
     WorkoutPhoto photo, {
-    void Function(double progress)? onProgress,
+    void Function(double)? onProgress,
   }) async {
-    if (photo.bytes.isEmpty || photo.bytes.lengthInBytes > maxPhotoBytes) {
-      throw StateError('Photo must be smaller than 5 MB.');
+    // IMPORTANT:
+    // Firebase Storage on Web needs a regular Uint8List,
+    // not an unmodifiable byte-array view.
+    final Uint8List bytes = Uint8List.fromList(photo.bytes);
+
+    if (bytes.isEmpty || bytes.length > _maxPhotoBytes) {
+      throw const FormatException('Photo must be smaller than 5 MB.');
     }
 
-    final reference = storage.ref(path);
+    final reference = _storage.ref().child(path);
 
-    final upload = reference.putData(
-      photo.bytes,
+    final task = reference.putData(
+      bytes,
       SettableMetadata(contentType: 'image/png'),
     );
 
-    final subscription = upload.snapshotEvents.listen((snapshot) {
-      if (snapshot.totalBytes > 0) {
-        onProgress?.call(snapshot.bytesTransferred / snapshot.totalBytes);
-      }
-    });
+    final subscription = onProgress == null
+        ? null
+        : task.snapshotEvents.listen((snapshot) {
+            if (snapshot.totalBytes > 0) {
+              onProgress(snapshot.bytesTransferred / snapshot.totalBytes);
+            }
+          });
 
     try {
-      await upload;
-      _cache.remove(path);
+      await task;
+
+      _cache[path] = WorkoutPhoto(bytes, storagePath: path);
     } finally {
-      await subscription.cancel();
+      await subscription?.cancel();
     }
   }
 
-  Future<WorkoutPhoto?> load(String path) {
-    return _cache.putIfAbsent(path, () => _download(path));
-  }
+  // Download a saved photo from Firebase Storage.
+  Future<WorkoutPhoto?> load(String path) async {
+    if (_cache.containsKey(path)) {
+      return _cache[path];
+    }
 
-  Future<WorkoutPhoto?> _download(String path) async {
     try {
-      final bytes = await storage.ref(path).getData(maxPhotoBytes);
+      final bytes = await _storage.ref().child(path).getData(_maxPhotoBytes);
 
-      if (bytes == null) return null;
+      if (bytes == null) {
+        return null;
+      }
 
-      return WorkoutPhoto(bytes, storagePath: path);
+      final photo = WorkoutPhoto(bytes, storagePath: path);
+
+      _cache[path] = photo;
+
+      return photo;
     } on FirebaseException catch (error) {
       if (error.code == 'object-not-found') {
         return null;
@@ -100,14 +113,16 @@ class PhotoStorageRepository {
     }
   }
 
+  // Delete a photo from Firebase Storage.
   Future<void> delete(String path) async {
     try {
-      await storage.ref(path).delete();
-      _cache.remove(path);
+      await _storage.ref().child(path).delete();
     } on FirebaseException catch (error) {
       if (error.code != 'object-not-found') {
         rethrow;
       }
     }
+
+    _cache.remove(path);
   }
 }

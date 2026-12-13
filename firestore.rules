@@ -275,14 +275,14 @@ service cloud.firestore {
     }
 
     function canReadPost(postId) {
-      let p = get(
-        /databases/$(database)/documents/posts/$(postId)
-      ).data;
+      let postPath =
+        /databases/$(database)/documents/posts/$(postId);
 
       return signedIn()
+          && exists(postPath)
           && (
-            p.audience == 'everyone'
-            || p.authorUid == request.auth.uid
+            get(postPath).data.get('audience', '') == 'everyone'
+            || get(postPath).data.get('authorUid', '') == request.auth.uid
           );
     }
 

@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -9,88 +8,84 @@ import 'workout_photo.dart';
 class PhotoPicker {
   static final ImagePicker _picker = ImagePicker();
 
+  // Allow choosing photos on Chrome and Android.
   static bool get isAvailable =>
       kIsWeb || defaultTargetPlatform == TargetPlatform.android;
 
+  // Enable the camera button on Android only for now.
   static bool get canUseCamera =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   static Future<WorkoutPhoto?> pick({required bool useCamera}) async {
     if (!isAvailable) return null;
 
-    if (useCamera && !canUseCamera) {
-      throw const FormatException(
-        'Camera access is not available on this platform.',
-      );
-    }
-
-    final selected = await _picker.pickImage(
+    // Step 1: Open the camera or photo gallery.
+    final XFile? selectedFile = await _picker.pickImage(
       source: useCamera ? ImageSource.camera : ImageSource.gallery,
     );
 
-    if (selected == null) return null;
+    // User canceled photo selection.
+    if (selectedFile == null) return null;
 
-    final bytes = await selected.readAsBytes();
+    // Step 2: Read the selected image.
+    final bytes = await selectedFile.readAsBytes();
 
-    if (bytes.isEmpty || bytes.lengthInBytes > 20 * 1024 * 1024) {
-      throw const FormatException('Choose an image smaller than 20 MB.');
-    }
+    // Step 3: Decode the image to check its dimensions.
+    // This works on Flutter Web without ImageDescriptor.width.
+    final originalCodec = await ui.instantiateImageCodec(bytes);
 
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    late final int width;
+    late final int height;
 
     try {
-      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final frame = await originalCodec.getNextFrame();
+      final image = frame.image;
 
       try {
-        if (descriptor.width * descriptor.height > 50000000) {
-          throw const FormatException('Choose a smaller image.');
-        }
-
-        final scale = math.min(
-          1.0,
-          1280 / math.max(descriptor.width, descriptor.height),
-        );
-
-        final codec = await descriptor.instantiateCodec(
-          targetWidth: math.max(1, (descriptor.width * scale).round()),
-          targetHeight: math.max(1, (descriptor.height * scale).round()),
-        );
-
-        try {
-          final frame = await codec.getNextFrame();
-
-          try {
-            final image = await frame.image.toByteData(
-              format: ui.ImageByteFormat.png,
-            );
-
-            if (image == null) {
-              throw const FormatException(
-                'Could not decode the selected image.',
-              );
-            }
-
-            final result = image.buffer.asUint8List(
-              image.offsetInBytes,
-              image.lengthInBytes,
-            );
-
-            if (result.lengthInBytes > 5 * 1024 * 1024) {
-              throw const FormatException('Processed image exceeds 5 MB.');
-            }
-
-            return WorkoutPhoto(result);
-          } finally {
-            frame.image.dispose();
-          }
-        } finally {
-          codec.dispose();
-        }
+        width = image.width;
+        height = image.height;
       } finally {
-        descriptor.dispose();
+        image.dispose();
       }
     } finally {
-      buffer.dispose();
+      originalCodec.dispose();
+    }
+
+    // Step 4: Reject extremely large images.
+    if (width * height > 50000000) {
+      throw const FormatException('Choose a smaller image.');
+    }
+
+    // Step 5: Resize the image if needed.
+    // The longest side will be at most 1280 pixels.
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: width >= height && width > 1280 ? 1280 : null,
+      targetHeight: height > width && height > 1280 ? 1280 : null,
+      allowUpscaling: false,
+    );
+
+    try {
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+
+      try {
+        // Step 6: Convert the image into PNG format.
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+
+        if (data == null) {
+          throw const FormatException('Could not read that image.');
+        }
+
+        // Step 7: Return the photo to the app.
+        return WorkoutPhoto(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      codec.dispose();
     }
   }
 }

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../photos/photo_storage_repository.dart';
 import '../photos/workout_photo.dart';
@@ -153,7 +154,11 @@ class WorkoutRepository {
       final photoPath = exercise['photoPath'] as String?;
 
       if (photoPath != null) {
-        photo = await _photos.load(photoPath);
+        try {
+          photo = await _photos.load(photoPath);
+        } catch (error) {
+          debugPrint('Photo download failed: $error');
+        }
       }
 
       exercises.add(

@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 class WorkoutPhoto {
   WorkoutPhoto(Uint8List bytes, {this.storagePath})
-    : bytes = Uint8List.fromList(bytes).asUnmodifiableView();
+    : bytes = Uint8List.fromList(bytes);
 
   final Uint8List bytes;
   final String? storagePath;
