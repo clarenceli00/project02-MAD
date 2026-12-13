@@ -1,32 +1,99 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * const {onCall} = require("firebase-functions/v2/https");
- * const {onDocumentWritten} = require("firebase-functions/v2/firestore");
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
 
-const {setGlobalOptions} = require("firebase-functions");
-const {onRequest} = require("firebase-functions/https");
-const logger = require("firebase-functions/logger");
+const { onDocumentWritten, onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
-// For cost control, you can set the maximum number of containers that can be
-// running at the same time. This helps mitigate the impact of unexpected
-// traffic spikes by instead downgrading performance. This limit is a
-// per-function limit. You can override the limit for each function using the
-// `maxInstances` option in the function's options, e.g.
-// `onRequest({ maxInstances: 5 }, (req, res) => { ... })`.
-// NOTE: setGlobalOptions does not apply to functions using the v1 API. V1
-// functions should each use functions.runWith({ maxInstances: 10 }) instead.
-// In the v1 API, each function can only serve one request per container, so
-// this will be the maximum concurrent request count.
-setGlobalOptions({ maxInstances: 10 });
+initializeApp();
 
-// Create and deploy your first functions
-// https://firebase.google.com/docs/functions/get-started
+const db = getFirestore();
 
-// exports.helloWorld = onRequest((request, response) => {
-//   logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+exports.updateWorkoutStatistics = onDocumentWritten(
+  "users/{uid}/workouts/{workoutId}",
+  async (event) => {
+    const uid = event.params.uid;
+
+    const workoutsSnapshot = await db
+      .collection("users")
+      .doc(uid)
+      .collection("workouts")
+      .where("deleted", "==", false)
+      .get();
+
+    let totalWorkouts = 0;
+    let totalMinutes = 0;
+    let totalExercises = 0;
+
+    for (const workoutDoc of workoutsSnapshot.docs) {
+      const workout = workoutDoc.data();
+
+      totalWorkouts += 1;
+      totalMinutes += workout.durationMinutes || 0;
+
+      if (Array.isArray(workout.exercises)) {
+        totalExercises += workout.exercises.length;
+      }
+    }
+
+    await db
+      .collection("users")
+      .doc(uid)
+      .collection("stats")
+      .doc("summary")
+      .set({
+        totalWorkouts,
+        totalMinutes,
+        totalExercises,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+    console.log(
+      `Updated workout statistics for ${uid}: ${totalWorkouts} workouts`
+    );
+  }
+);
+
+exports.recordFeedActivity = onDocumentCreated(
+  "posts/{postId}",
+  async (event) => {
+    const snapshot = event.data;
+
+    if (!snapshot) {
+      return;
+    }
+
+    const post = snapshot.data();
+    const postId = event.params.postId;
+    const uid = post.authorUid;
+
+    if (!uid) {
+      console.log("Post has no author UID.");
+      return;
+    }
+
+    const activityRef = db
+      .collection("users")
+      .doc(uid)
+      .collection("activity")
+      .doc(postId);
+
+    try {
+      await activityRef.create({
+        type: "post_shared",
+        postId,
+        audience: post.audience,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      console.log(
+        `Recorded feed activity for post ${postId}`
+      );
+    } catch (error) {
+      if (error.code === 6 || error.code === "already-exists") {
+        console.log("Feed activity already recorded.");
+        return;
+      }
+
+      throw error;
+    }
+  }
+);
