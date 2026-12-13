@@ -17,14 +17,19 @@ enum ChallengeMetric {
 
 class WorkoutChallenge {
   WorkoutChallenge({
+    this.id,
+    bool joined = false,
+    Map<int, int> initialCredits = const {},
     required this.title,
     required this.description,
     required this.startsOn,
     required this.endsOn,
     required this.metric,
     required this.target,
-  });
+  }) : _isJoined = joined,
+       _creditsByWorkout = Map<int, int>.from(initialCredits);
 
+  final String? id;
   final String title;
   final String description;
   final DateTime startsOn;
@@ -32,21 +37,23 @@ class WorkoutChallenge {
   final ChallengeMetric metric;
   final int target;
 
-  // TODO: Move membership and submission validation to the challenge service.
-  bool _isJoined = false;
-  final _creditsByWorkout = <int, int>{};
+  bool _isJoined;
+  final Map<int, int> _creditsByWorkout;
 
   bool get isJoined => _isJoined;
+
   int get progress =>
       _creditsByWorkout.values.fold(0, (total, credit) => total + credit);
 
   bool isOpenOn(DateTime date) {
     final day = _day(date);
+
     return !day.isBefore(_day(startsOn)) && !day.isAfter(_day(endsOn));
   }
 
   bool join(DateTime today) {
     if (_isJoined || !isOpenOn(today)) return false;
+
     _isJoined = true;
     return true;
   }
@@ -62,8 +69,10 @@ class WorkoutChallenge {
 
   int? submit(Workout workout, DateTime today) {
     if (!accepts(workout, today)) return null;
+
     final credit = metric.creditFor(workout);
     _creditsByWorkout[workout.id] = credit;
+
     return credit;
   }
 
