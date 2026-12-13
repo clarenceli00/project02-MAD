@@ -19,6 +19,7 @@ class PhotosScreen extends StatefulWidget {
 
   final WorkoutPhoto? initialPhoto;
   final PhotoDestination destination;
+
   final List<({String exercise, WorkoutPhoto photo})> workoutPhotos;
 
   @override
@@ -27,6 +28,7 @@ class PhotosScreen extends StatefulWidget {
 
 class _PhotosScreenState extends State<PhotosScreen> {
   late WorkoutPhoto? _photo = widget.initialPhoto;
+
   bool _loading = false;
   bool _lastUsedCamera = false;
   String? _error;
@@ -37,21 +39,35 @@ class _PhotosScreenState extends State<PhotosScreen> {
       _lastUsedCamera = useCamera;
       _error = null;
     });
+
     try {
       final photo = await PhotoPicker.pick(useCamera: useCamera);
-      if (mounted && photo != null) _select(photo);
+
+      if (mounted && photo != null) {
+        _select(photo);
+      }
     } on PlatformException catch (error) {
       if (mounted) {
-        setState(() => _error = error.message ?? 'Couldn’t open that photo.');
+        setState(() {
+          _error = error.message ?? 'Could not open that photo.';
+        });
       }
     } on FormatException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+        });
+      }
     } on Exception {
       if (mounted) {
-        setState(() => _error = 'Couldn’t load the photo. Try another image.');
+        setState(() {
+          _error = 'Could not load the photo. Try another image.';
+        });
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -66,7 +82,10 @@ class _PhotosScreenState extends State<PhotosScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final photo = _photo;
+
     final canPick = PhotoPicker.isAvailable && !_loading;
+
+    final canUseCamera = PhotoPicker.canUseCamera && !_loading;
 
     return Scaffold(
       appBar: AppBar(
@@ -86,11 +105,10 @@ class _PhotosScreenState extends State<PhotosScreen> {
               children: [
                 Text(switch (widget.destination) {
                   PhotoDestination.workout =>
-                    'Photos stay private in your workout log.',
+                    'Photos are private in your workout log.',
                   PhotoDestination.post =>
                     'Use Photo adds this image to your post draft.',
-                  PhotoDestination.profile =>
-                    'Your profile photo stays in this preview session.',
+                  PhotoDestination.profile => 'Select a profile photo.',
                 }),
                 const SizedBox(height: 16),
                 if (photo == null)
@@ -111,7 +129,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
                 ],
                 const SizedBox(height: 16),
                 if (_loading) ...[
-                  const Text('Loading photo…'),
+                  const Text('Loading photo...'),
                   const SizedBox(height: 6),
                   const LinearProgressIndicator(
                     semanticsLabel: 'Loading photo',
@@ -131,7 +149,10 @@ class _PhotosScreenState extends State<PhotosScreen> {
                     alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
                       onPressed: canPick
-                          ? () => _pick(useCamera: _lastUsedCamera)
+                          ? () => _pick(
+                              useCamera:
+                                  _lastUsedCamera && PhotoPicker.canUseCamera,
+                            )
                           : null,
                       icon: const Icon(Icons.refresh),
                       label: const Text('Retry'),
@@ -148,7 +169,9 @@ class _PhotosScreenState extends State<PhotosScreen> {
                       label: const Text('Choose Photo'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: canPick ? () => _pick(useCamera: true) : null,
+                      onPressed: canUseCamera
+                          ? () => _pick(useCamera: true)
+                          : null,
                       icon: const Icon(Icons.camera_alt_outlined),
                       label: const Text('Take Photo'),
                     ),
@@ -157,7 +180,8 @@ class _PhotosScreenState extends State<PhotosScreen> {
                 if (!PhotoPicker.isAvailable) ...[
                   const SizedBox(height: 8),
                   const Text(
-                    'Camera and gallery access are available on Android.',
+                    'Photo selection is not available '
+                    'on this platform.',
                   ),
                 ],
                 if (widget.workoutPhotos.isNotEmpty) ...[
@@ -181,7 +205,6 @@ class _PhotosScreenState extends State<PhotosScreen> {
                     ),
                 ],
                 const SizedBox(height: 16),
-                // TODO: Upload owner-only originals to Firebase Storage.
                 FilledButton(
                   onPressed: _loading
                       ? null

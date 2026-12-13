@@ -21,32 +21,42 @@ class PostComment {
 class WorkoutPostEngagement {
   WorkoutPostEngagement({
     this.initialLikes = 0,
+    bool initiallyLiked = false,
     Iterable<PostComment> comments = const [],
-  }) : _comments = List.unmodifiable(comments);
+  }) : _comments = List.unmodifiable(comments),
+       _isLiked = initiallyLiked;
 
   final int initialLikes;
   List<PostComment> _comments;
-  bool _isLiked = false;
+  bool _isLiked;
 
   bool get isLiked => _isLiked;
+
   int get likes => initialLikes + (_isLiked ? 1 : 0);
+
   List<PostComment> get comments => _comments;
 
-  void toggleLike() => _isLiked = !_isLiked;
+  void toggleLike() {
+    _isLiked = !_isLiked;
+  }
 
   bool addComment({required String author, required String body}) {
     final message = body.trim();
     if (message.isEmpty) return false;
+
     _comments = List.unmodifiable([
       ..._comments,
       PostComment(author: author, body: message),
     ]);
+
     return true;
   }
 }
 
 class WorkoutPost {
   WorkoutPost({
+    this.id,
+    this.authorUid,
     required this.author,
     required this.caption,
     required this.audience,
@@ -58,6 +68,8 @@ class WorkoutPost {
   }) : exercises = List.unmodifiable(exercises),
        engagement = engagement ?? WorkoutPostEngagement();
 
+  final String? id;
+  final String? authorUid;
   final String author;
   final String caption;
   final PostAudience audience;
@@ -73,6 +85,8 @@ class WorkoutPost {
   bool get hasContent => hasTextContent || photo != null;
 
   WorkoutPost withoutPhoto() => WorkoutPost(
+    id: id,
+    authorUid: authorUid,
     author: author,
     caption: caption,
     audience: audience,

@@ -1,17 +1,23 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
 
 import '../features/challenges/challenges_screen.dart';
+import '../features/feed/feed_repository.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/feed/share_workout_screen.dart';
 import '../features/feed/workout_post.dart';
 import '../features/next_workout/next_workout_screen.dart';
+import '../features/profile/profile_repository.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/progress/progress_screen.dart';
 import '../features/workouts/log_screen.dart';
 import '../features/workouts/workout.dart';
 import '../features/workouts/workout_history.dart';
+import '../features/workouts/workout_repository.dart';
+import '../services/notification_service.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, this.onSignOut});
@@ -28,6 +34,7 @@ class _AppShellState extends State<AppShell> {
   static const _challengesTabIndex = 2;
   static const _progressTabIndex = 3;
   static const _profileTabIndex = 4;
+
   static const _destinations = [
     NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
     NavigationDestination(icon: Icon(Icons.fitness_center), label: 'Log'),
@@ -37,40 +44,231 @@ class _AppShellState extends State<AppShell> {
   ];
 
   int _selectedIndex = _feedTabIndex;
-  // TODO: Assign once per account and load the saved profile from Firestore.
-  String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
-  WeightUnit _preferredWeightUnit = WeightUnit.lb;
-  final _workoutHistory = WorkoutHistory();
-  final _posts = <WorkoutPost>[];
 
-  void _deletePost(WorkoutPost post) {
-    if (!_posts.contains(post)) return;
-    setState(() => _posts.remove(post));
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Post deleted.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              if (!mounted || _posts.contains(post)) return;
-              final index = _posts.indexWhere(
-                (other) => other.createdAt.isBefore(post.createdAt),
-              );
-              setState(
-                () => _posts.insert(index < 0 ? _posts.length : index, post),
-              );
-            },
-          ),
-        ),
+  String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
+
+  WeightUnit _preferredWeightUnit = WeightUnit.lb;
+
+  final _profileRepository = ProfileRepository();
+  final _workoutRepository = WorkoutRepository();
+  final _feedRepository = FeedRepository();
+  final _workoutHistory = WorkoutHistory();
+  final _notificationService = NotificationService.instance;
+
+  List<WorkoutPost> _posts = [];
+
+  StreamSubscription<List<WorkoutRevision>>? _workoutSubscription;
+
+  StreamSubscription<List<WorkoutPost>>? _feedSubscription;
+
+  bool _isLoadingWorkouts = true;
+  String? _workoutLoadError;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _notificationService.requestedScreen.addListener(
+      _handleNotificationNavigation,
+    );
+
+    _notificationService.foregroundMessage.addListener(
+      _showForegroundNotification,
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _handleNotificationNavigation();
+      }
+    });
+
+    _loadProfile();
+    _listenToWorkouts();
+    _listenToFeed();
+  }
+
+  @override
+  void dispose() {
+    _notificationService.requestedScreen.removeListener(
+      _handleNotificationNavigation,
+    );
+
+    _notificationService.foregroundMessage.removeListener(
+      _showForegroundNotification,
+    );
+
+    _workoutSubscription?.cancel();
+    _feedSubscription?.cancel();
+
+    super.dispose();
+  }
+
+  void _handleNotificationNavigation() {
+    final screen = _notificationService.requestedScreen.value;
+
+    if (screen == null || !mounted) return;
+
+    final index = switch (screen) {
+      'feed' => _feedTabIndex,
+      'challenges' => _challengesTabIndex,
+      _ => null,
+    };
+
+    _notificationService.requestedScreen.value = null;
+
+    if (index != null) {
+      setState(() {
+        _selectedIndex = index;
+      });
+    }
+  }
+
+  void _showForegroundNotification() {
+    final notification = _notificationService.foregroundMessage.value;
+
+    if (notification == null || !mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${notification.title}: ${notification.body}'),
+        action: notification.screen == null
+            ? null
+            : SnackBarAction(
+                label: 'View',
+                onPressed: () {
+                  _notificationService.requestedScreen.value =
+                      notification.screen;
+                },
+              ),
+      ),
+    );
+  }
+
+  Future<void> _trackEvent(String name, Map<String, Object> parameters) async {
+    try {
+      await FirebaseAnalytics.instance.logEvent(
+        name: name,
+        parameters: parameters,
       );
+    } catch (error) {
+      debugPrint('Analytics event failed: $error');
+    }
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      await _profileRepository.createProfileIfMissing();
+
+      final profile = await _profileRepository.loadProfile();
+
+      if (!mounted || profile == null) return;
+
+      setState(() {
+        _displayName = profile['displayName'] as String? ?? _displayName;
+
+        _preferredWeightUnit = profile['preferredUnits'] == 'kg'
+            ? WeightUnit.kg
+            : WeightUnit.lb;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load your profile.')),
+      );
+    }
+  }
+
+  Future<void> _listenToWorkouts() async {
+    await _workoutSubscription?.cancel();
+
+    if (!mounted) return;
+
+    _workoutSubscription = _workoutRepository.watchRevisions().listen(
+      (revisions) {
+        if (!mounted) return;
+
+        setState(() {
+          _workoutHistory.loadRevisions(revisions);
+          _isLoadingWorkouts = false;
+          _workoutLoadError = null;
+        });
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Workout synchronization failed: $error');
+
+        if (!mounted) return;
+
+        setState(() {
+          _isLoadingWorkouts = false;
+          _workoutLoadError =
+              'Could not load workout history. Please try again.';
+        });
+      },
+    );
+  }
+
+  void _retryLoadWorkouts() {
+    if (_isLoadingWorkouts) return;
+
+    setState(() {
+      _isLoadingWorkouts = true;
+      _workoutLoadError = null;
+    });
+
+    _listenToWorkouts();
+  }
+
+  void _listenToFeed() {
+    _feedSubscription = _feedRepository.watchPosts().listen(
+      (posts) {
+        if (!mounted) return;
+
+        setState(() {
+          _posts = posts;
+        });
+      },
+      onError: (Object error) {
+        debugPrint('Feed synchronization failed: $error');
+
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load the feed.')),
+        );
+      },
+    );
+  }
+
+  Future<void> _deletePost(WorkoutPost post) async {
+    try {
+      await _feedRepository.delete(post);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Post deleted.')));
+    } catch (error) {
+      debugPrint('Post deletion failed: $error');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not delete post.')));
+    }
   }
 
   void _removePostPhoto(WorkoutPost post) {
     final index = _posts.indexOf(post);
-    if (index < 0 || post.photo == null || !post.hasTextContent) return;
-    setState(() => _posts[index] = post.withoutPhoto());
+
+    if (index < 0 || post.photo == null || !post.hasTextContent) {
+      return;
+    }
+
+    setState(() {
+      _posts[index] = post.withoutPhoto();
+    });
   }
 
   Future<void> _openNewPost() async {
@@ -82,11 +280,27 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     );
+
     if (!mounted || post == null) return;
-    setState(() => _posts.insert(0, post));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Post added to your preview feed.')),
-    );
+
+    try {
+      await _feedRepository.create(post);
+
+      unawaited(_trackEvent('post_shared', {'audience': post.audience.name}));
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Post shared successfully.')),
+      );
+    } catch (error) {
+      debugPrint('Post sharing failed: $error');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Could not share post.')));
+    }
   }
 
   Future<void> _openNextWorkout() async {
@@ -98,13 +312,94 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     );
+
     if (!mounted || workout == null) return;
-    _saveWorkout(workout);
+
+    await _saveWorkout(workout, source: 'next_workout');
   }
 
-  void _saveWorkout(Workout workout) {
-    // TODO: Load and save workout history through WorkoutRepository.
-    setState(() => _workoutHistory.save(workout, DateTime.now()));
+  Future<void> _saveWorkout(Workout workout, {String source = 'log'}) async {
+    final now = DateTime.now();
+
+    final previousRevisions = _workoutHistory.revisionsFor(workout.id);
+
+    final previewHistory = WorkoutHistory();
+    previewHistory.loadRevisions(previousRevisions);
+    previewHistory.save(workout, now);
+
+    final updatedRevisions = previewHistory.revisionsFor(workout.id);
+
+    if (updatedRevisions.length == previousRevisions.length) {
+      return;
+    }
+
+    try {
+      await _workoutRepository.saveRevision(updatedRevisions.last);
+
+      if (!mounted) return;
+
+      setState(() {
+        _workoutHistory.save(workout, now);
+      });
+
+      unawaited(
+        _trackEvent('workout_saved', {
+          'source': source,
+          'exercise_count': workout.exercises.length,
+        }),
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Workout saved successfully!')),
+      );
+    } catch (error) {
+      debugPrint('Workout save failed: $error');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save workout. Please try again.'),
+        ),
+      );
+    }
+  }
+
+  Future<bool> _changeWorkoutStatus(int id, {required bool deleted}) async {
+    final revisions = _workoutHistory.revisionsFor(id);
+
+    if (revisions.isEmpty) return false;
+
+    final isDeleted = revisions.last.change == WorkoutChange.deleted;
+
+    if (isDeleted == deleted) return false;
+
+    final now = DateTime.now();
+
+    final revision = WorkoutRevision(
+      workout: revisions.last.workout,
+      change: deleted ? WorkoutChange.deleted : WorkoutChange.restored,
+      recordedAt: now,
+    );
+
+    try {
+      await _workoutRepository.saveRevision(revision);
+
+      if (!mounted) return false;
+
+      setState(() {
+        if (deleted) {
+          _workoutHistory.delete(id, now);
+        } else {
+          _workoutHistory.restore(id, now);
+        }
+      });
+
+      return true;
+    } catch (error) {
+      debugPrint('Workout status update failed: $error');
+      return false;
+    }
   }
 
   @override
@@ -127,55 +422,74 @@ class _AppShellState extends State<AppShell> {
             ),
         ],
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          for (final (index, destination) in _destinations.indexed)
-            if (index == _feedTabIndex)
-              FeedScreen(
-                posts: _posts,
-                displayName: _displayName,
-                onDeletePost: _deletePost,
-                onRemovePhoto: _removePostPhoto,
-              )
-            else if (index == _logTabIndex)
-              LogScreen(
-                history: _workoutHistory,
-                onWorkoutSaved: _saveWorkout,
-                onWorkoutDeleted: (id) =>
-                    setState(() => _workoutHistory.delete(id, DateTime.now())),
-                onWorkoutRestored: (id) =>
-                    setState(() => _workoutHistory.restore(id, DateTime.now())),
-                onNextWorkout: _openNextWorkout,
-                preferredWeightUnit: _preferredWeightUnit,
-              )
-            else if (index == _challengesTabIndex)
-              ChallengesScreen(workouts: workouts)
-            else if (index == _progressTabIndex)
-              ProgressScreen(
-                workouts: workouts,
-                weightUnit: _preferredWeightUnit,
-                onNextWorkout: _openNextWorkout,
-              )
-            else if (index == _profileTabIndex)
-              ProfileScreen(
-                displayName: _displayName,
-                onSignOut: widget.onSignOut,
-                onProfileSaved: (name, unit) {
-                  setState(() {
-                    _displayName = name;
-                    _preferredWeightUnit = unit;
-                  });
-                },
-              )
-            else
-              Center(child: Text('${destination.label} is coming soon.')),
-        ],
-      ),
+      body: _isLoadingWorkouts
+          ? const Center(child: CircularProgressIndicator())
+          : _workoutLoadError != null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_workoutLoadError!),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _retryLoadWorkouts,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            )
+          : IndexedStack(
+              index: _selectedIndex,
+              children: [
+                for (final (index, destination) in _destinations.indexed)
+                  if (index == _feedTabIndex)
+                    FeedScreen(
+                      posts: _posts,
+                      displayName: _displayName,
+                      repository: _feedRepository,
+                      onDeletePost: _deletePost,
+                      onRemovePhoto: _removePostPhoto,
+                    )
+                  else if (index == _logTabIndex)
+                    LogScreen(
+                      history: _workoutHistory,
+                      onWorkoutSaved: _saveWorkout,
+                      onWorkoutDeleted: (id) =>
+                          _changeWorkoutStatus(id, deleted: true),
+                      onWorkoutRestored: (id) =>
+                          _changeWorkoutStatus(id, deleted: false),
+                      onNextWorkout: _openNextWorkout,
+                      preferredWeightUnit: _preferredWeightUnit,
+                    )
+                  else if (index == _challengesTabIndex)
+                    ChallengesScreen(workouts: workouts)
+                  else if (index == _progressTabIndex)
+                    ProgressScreen(
+                      workouts: workouts,
+                      weightUnit: _preferredWeightUnit,
+                      onNextWorkout: _openNextWorkout,
+                    )
+                  else if (index == _profileTabIndex)
+                    ProfileScreen(
+                      displayName: _displayName,
+                      onSignOut: widget.onSignOut,
+                      onProfileSaved: (name, unit) {
+                        setState(() {
+                          _displayName = name;
+                          _preferredWeightUnit = unit;
+                        });
+                      },
+                    )
+                  else
+                    Center(child: Text('${destination.label} is coming soon.')),
+              ],
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() {
+            _selectedIndex = index;
+          });
         },
         destinations: _destinations,
       ),

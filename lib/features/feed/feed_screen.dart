@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'feed_repository.dart';
 import 'post_comments_screen.dart';
 import 'workout_post.dart';
 import 'workout_post_card.dart';
@@ -9,12 +11,14 @@ class FeedScreen extends StatefulWidget {
     super.key,
     required this.posts,
     required this.displayName,
+    required this.repository,
     required this.onDeletePost,
     required this.onRemovePhoto,
   });
 
   final List<WorkoutPost> posts;
   final String displayName;
+  final FeedRepository repository;
   final ValueChanged<WorkoutPost> onDeletePost;
   final ValueChanged<WorkoutPost> onRemovePhoto;
 
@@ -23,56 +27,178 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  static const _sampleAuthor = 'Beast 4721';
-  bool _sampleAuthorBlocked = false;
+  bool _loadingMore = false;
 
-  final _sampleEngagement = WorkoutPostEngagement(
-    initialLikes: 4,
-    comments: const [
-      PostComment(
-        author: 'Beast 6380',
-        body: 'Nice work getting all three sets in!',
-      ),
-      PostComment(
-        author: 'Beast 2045',
-        body: 'That last set is always the toughest.',
-      ),
-    ],
-  );
+  Future<void> _loadMore() async {
+    if (_loadingMore || !widget.repository.hasMorePosts) {
+      return;
+    }
 
-  Future<void> _openComments(WorkoutPostEngagement engagement) async {
+    setState(() => _loadingMore = true);
+
+    try {
+      await widget.repository.loadMorePosts();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load more posts.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
+  Future<void> _toggleLike(WorkoutPost post) async {
+    try {
+      await widget.repository.toggleLike(post);
+
+      if (mounted) {
+        setState(post.engagement.toggleLike);
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not update like.')));
+    }
+  }
+
+  Future<void> _openComments(WorkoutPost post) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => PostCommentsScreen(
-          engagement: engagement,
+          engagement: post.engagement,
           displayName: widget.displayName,
+          onSubmit: (body) async {
+            try {
+              await widget.repository.addComment(
+                post,
+                body,
+                widget.displayName,
+              );
+
+              return true;
+            } catch (error) {
+              return false;
+            }
+          },
         ),
       ),
     );
+
     if (mounted) setState(() {});
   }
 
-  void _blockSampleAuthor() {
-    setState(() => _sampleAuthorBlocked = true);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('$_sampleAuthor blocked.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              if (mounted) setState(() => _sampleAuthorBlocked = false);
-            },
+  Future<void> _hideAuthor(WorkoutPost post) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hide posts from this user?'),
+        content: Text(
+          'Posts by ${post.author} will be hidden from your Feed. '
+          'This does not stop them from viewing your public posts.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
           ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hide posts'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await widget.repository.hideAuthor(post);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not hide this user.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openHiddenAuthors() async {
+    try {
+      final authors = await widget.repository.getHiddenAuthors();
+
+      if (!mounted) return;
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Hidden users'),
+          content: SizedBox(
+            width: 320,
+            child: authors.isEmpty
+                ? const Text('You have not hidden anyone.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final author in authors)
+                        ListTile(
+                          title: Text(author.name),
+                          trailing: TextButton(
+                            onPressed: () async {
+                              try {
+                                await widget.repository.unhideAuthor(
+                                  author.uid,
+                                );
+
+                                if (dialogContext.mounted) {
+                                  Navigator.of(dialogContext).pop();
+                                }
+                              } catch (error) {
+                                if (dialogContext.mounted) {
+                                  ScaffoldMessenger.of(
+                                    dialogContext,
+                                  ).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Could not unhide user.'),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            child: const Text('Unhide'),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
         ),
       );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load hidden users.')),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // TODO: Load a paginated feed with server-enforced audience permissions.
     final localizations = MaterialLocalizations.of(context);
+
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
     return SafeArea(
       child: Align(
         alignment: Alignment.topCenter,
@@ -81,31 +207,18 @@ class _FeedScreenState extends State<FeedScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (widget.posts.isEmpty && _sampleAuthorBlocked)
-                const Center(child: Text('No posts to show.')),
-              if (widget.posts.isEmpty && !_sampleAuthorBlocked)
-                WorkoutPostCard(
-                  author: _sampleAuthor,
-                  subtitle: 'Today · Sample post',
-                  caption: 'Finally got all three sets at 135 lb.',
-                  exercises: const [
-                    (name: 'Bench Press', details: '3 sets · 8 reps each'),
-                  ],
-                  workoutSummary: '25 min · 1 exercise',
-                  engagement: _sampleEngagement,
-                  onToggleLike: () => setState(_sampleEngagement.toggleLike),
-                  onOpenComments: () => _openComments(_sampleEngagement),
-                  actions: PopupMenuButton<VoidCallback>(
-                    tooltip: 'Post options',
-                    onSelected: (action) => action(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: _blockSampleAuthor,
-                        child: const Text('Block User'),
-                      ),
-                    ],
-                  ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _openHiddenAuthors,
+                  icon: const Icon(Icons.visibility_off_outlined),
+                  label: const Text('Hidden users'),
                 ),
+              ),
+
+              if (widget.posts.isEmpty)
+                const Center(child: Text('No posts yet. Share a workout!')),
+
               for (final post in widget.posts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -119,22 +232,48 @@ class _FeedScreenState extends State<FeedScreen> {
                     workoutSummary: post.workoutSummary,
                     photo: post.photo,
                     engagement: post.engagement,
-                    onToggleLike: () => setState(post.engagement.toggleLike),
-                    onOpenComments: () => _openComments(post.engagement),
+                    onToggleLike: () => _toggleLike(post),
+                    onOpenComments: () => _openComments(post),
                     actions: PopupMenuButton<VoidCallback>(
                       tooltip: 'Post options',
                       onSelected: (action) => action(),
                       itemBuilder: (_) => [
-                        if (post.photo != null && post.hasTextContent)
+                        if (post.authorUid != currentUid)
                           PopupMenuItem(
-                            value: () => widget.onRemovePhoto(post),
-                            child: const Text('Remove Photo'),
+                            value: () => _hideAuthor(post),
+                            child: const Text('Hide posts from this user'),
+                          )
+                        else ...[
+                          if (post.photo != null && post.hasTextContent)
+                            PopupMenuItem(
+                              value: () => widget.onRemovePhoto(post),
+                              child: const Text('Remove Photo'),
+                            ),
+                          PopupMenuItem(
+                            value: () => widget.onDeletePost(post),
+                            child: const Text('Delete Post'),
                           ),
-                        PopupMenuItem(
-                          value: () => widget.onDeletePost(post),
-                          child: const Text('Delete Post'),
-                        ),
+                        ],
                       ],
+                    ),
+                  ),
+                ),
+
+              // Show pagination only when more records are available.
+              if (widget.repository.hasMorePosts)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: OutlinedButton.icon(
+                    onPressed: _loadingMore ? null : _loadMore,
+                    icon: _loadingMore
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.expand_more),
+                    label: Text(
+                      _loadingMore ? 'Loading...' : 'Load more posts',
                     ),
                   ),
                 ),

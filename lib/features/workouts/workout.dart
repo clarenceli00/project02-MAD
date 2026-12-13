@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../photos/workout_photo.dart';
 
 class Workout {
@@ -6,17 +8,25 @@ class Workout {
     required this.performedAt,
     required this.durationMinutes,
     required Iterable<WorkoutExercise> exercises,
-  }) : id = id ?? _nextId++,
+  }) : id = id ?? _generateId(),
        exercises = List.unmodifiable(exercises);
 
-  static int _nextId = 1;
+  static final Random _random = Random.secure();
+
+  static int _generateId() {
+    int id = 0;
+
+    while (id == 0) {
+      id = _random.nextInt(1 << 26) * (1 << 26) + _random.nextInt(1 << 26);
+    }
+
+    return id;
+  }
 
   final int id;
   final DateTime performedAt;
   final int durationMinutes;
   final List<WorkoutExercise> exercises;
-
-  // TODO: Replace the session-only identifier and add revision metadata for Firestore.
 }
 
 class WorkoutExercise {

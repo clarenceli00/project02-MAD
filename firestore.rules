@@ -1,0 +1,423 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function validProfile() {
+      let p = request.resource.data;
+
+      return p.displayName is string
+          && p.displayName.size() > 0
+          && p.displayName.size() <= 40
+          && p.bio is string
+          && p.bio.size() <= 500
+          && p.goalTags is list
+          && p.goalTags.size() <= 20
+          && p.preferredUnits in ['lb', 'kg']
+          && p.profileVisibility in ['private', 'public']
+          && p.createdAt is timestamp
+          && p.updatedAt is timestamp;
+    }
+
+    function validWorkoutDetails(data) {
+      return data.keys().hasAll([
+            'id',
+            'performedAt',
+            'durationMinutes',
+            'exercises'
+          ])
+          && data.id is int
+          && data.id > 0
+          && data.performedAt is timestamp
+          && data.durationMinutes is int
+          && data.durationMinutes > 0
+          && data.exercises is list
+          && data.exercises.size() > 0
+          && data.exercises.size() <= 100;
+    }
+
+    function validWorkout() {
+      let w = request.resource.data;
+
+      return w.keys().hasOnly([
+            'id',
+            'performedAt',
+            'durationMinutes',
+            'exercises',
+            'deleted',
+            'updatedAt'
+          ])
+          && validWorkoutDetails(w)
+          && w.deleted is bool
+          && w.updatedAt is timestamp;
+    }
+
+    function validRevision() {
+      let r = request.resource.data;
+
+      return r.keys().hasOnly([
+            'change',
+            'recordedAt',
+            'workoutSnapshot'
+          ])
+          && r.keys().hasAll([
+            'change',
+            'recordedAt',
+            'workoutSnapshot'
+          ])
+          && r.change in [
+            'created',
+            'edited',
+            'deleted',
+            'restored'
+          ]
+          && r.recordedAt is timestamp
+          && r.workoutSnapshot is map
+          && r.workoutSnapshot.keys().hasOnly([
+            'id',
+            'performedAt',
+            'durationMinutes',
+            'exercises'
+          ])
+          && validWorkoutDetails(r.workoutSnapshot);
+    }
+
+    match /users/{uid} {
+
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly([
+            'displayName',
+            'bio',
+            'goalTags',
+            'preferredUnits',
+            'profileVisibility',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'displayName',
+            'bio',
+            'goalTags',
+            'preferredUnits',
+            'profileVisibility',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.profileVisibility == 'private'
+          && validProfile();
+
+      allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly([
+                'displayName',
+                'bio',
+                'goalTags',
+                'preferredUnits',
+                'profileVisibility',
+                'updatedAt'
+              ])
+          && validProfile();
+
+      allow delete: if false;
+
+      // Private list of hidden Feed authors.
+      match /hiddenFeedAuthors/{authorUid} {
+        allow get, list: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+            && authorUid != uid
+            && request.resource.data.keys().hasOnly([
+              'authorName',
+              'createdAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'authorName',
+              'createdAt'
+            ])
+            && request.resource.data.authorName is string
+            && request.resource.data.authorName.size() > 0
+            && request.resource.data.authorName.size() <= 80
+            && request.resource.data.createdAt == request.time;
+
+        allow delete: if isOwner(uid);
+        allow update: if false;
+      }
+
+      match /workouts/{workoutId} {
+
+        allow get, list: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+            && validWorkout();
+
+        allow update: if isOwner(uid)
+            && validWorkout()
+            && request.resource.data.id == resource.data.id;
+
+        allow delete: if false;
+
+        match /revisions/{revisionId} {
+
+          allow get, list: if isOwner(uid);
+
+          allow create: if isOwner(uid)
+              && validRevision();
+
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    match /challenges/{challengeId} {
+
+      allow get, list: if signedIn();
+
+      allow create: if signedIn()
+          && request.resource.data.keys().hasOnly([
+            'ownerUid',
+            'title',
+            'description',
+            'startsOn',
+            'endsOn',
+            'metric',
+            'target',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid',
+            'title',
+            'description',
+            'startsOn',
+            'endsOn',
+            'metric',
+            'target',
+            'createdAt'
+          ])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 60
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 240
+          && request.resource.data.metric in [
+            'workouts',
+            'minutes'
+          ]
+          && request.resource.data.target is int
+          && request.resource.data.target > 0
+          && request.resource.data.target <= 100000
+          && request.resource.data.startsOn is timestamp
+          && request.resource.data.endsOn is timestamp
+          && request.resource.data.endsOn >=
+              request.resource.data.startsOn
+          && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+
+      match /members/{uid} {
+
+        allow get, list: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+            && request.resource.data.keys().hasOnly([
+              'joinedAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'joinedAt'
+            ])
+            && request.resource.data.joinedAt == request.time
+            && request.time >= get(
+              /databases/$(database)/documents/challenges/$(challengeId)
+            ).data.startsOn
+            && request.time < get(
+              /databases/$(database)/documents/challenges/$(challengeId)
+            ).data.endsOn + duration.value(1, 'd');
+
+        allow update, delete: if false;
+
+        match /submissions/{workoutId} {
+
+          allow get, list: if isOwner(uid);
+
+          allow create: if isOwner(uid)
+              && exists(
+                /databases/$(database)/documents/challenges/$(challengeId)/members/$(uid)
+              )
+              && exists(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              )
+              && request.resource.data.keys().hasOnly([
+                'workoutId',
+                'credit',
+                'submittedAt'
+              ])
+              && request.resource.data.keys().hasAll([
+                'workoutId',
+                'credit',
+                'submittedAt'
+              ])
+              && request.resource.data.workoutId == workoutId
+              && request.resource.data.credit is int
+              && request.resource.data.credit > 0
+              && request.resource.data.submittedAt == request.time
+              && get(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              ).data.deleted == false
+              && get(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              ).data.performedAt >= get(
+                /databases/$(database)/documents/challenges/$(challengeId)
+              ).data.startsOn
+              && get(
+                /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+              ).data.performedAt <= get(
+                /databases/$(database)/documents/challenges/$(challengeId)
+              ).data.endsOn
+              && request.resource.data.credit == (
+                get(
+                  /databases/$(database)/documents/challenges/$(challengeId)
+                ).data.metric == 'workouts'
+                ? 1
+                : get(
+                  /databases/$(database)/documents/users/$(uid)/workouts/$(workoutId)
+                ).data.durationMinutes
+              );
+
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    function canReadPost(postId) {
+      let postPath =
+        /databases/$(database)/documents/posts/$(postId);
+
+      return signedIn()
+          && exists(postPath)
+          && (
+            get(postPath).data.get('audience', '') == 'everyone'
+            || get(postPath).data.get('authorUid', '') == request.auth.uid
+          );
+    }
+
+    match /posts/{postId} {
+
+      allow get, list: if signedIn()
+          && (
+            resource.data.audience == 'everyone'
+            || resource.data.authorUid == request.auth.uid
+          );
+
+      allow create: if signedIn()
+          && request.resource.data.keys().hasOnly([
+            'authorUid',
+            'author',
+            'caption',
+            'audience',
+            'createdAt',
+            'exercises',
+            'workoutSummary',
+            'photoPath'
+          ])
+          && request.resource.data.keys().hasAll([
+            'authorUid',
+            'author',
+            'caption',
+            'audience',
+            'createdAt',
+            'exercises',
+            'workoutSummary'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.author is string
+          && request.resource.data.author.size() > 0
+          && request.resource.data.author.size() <= 80
+          && request.resource.data.caption is string
+          && request.resource.data.caption.size() <= 280
+          && request.resource.data.audience in [
+            'onlyMe',
+            'everyone'
+          ]
+          && request.resource.data.exercises is list
+          && request.resource.data.exercises.size() <= 30
+          && (
+            request.resource.data.workoutSummary == null
+            || request.resource.data.workoutSummary is string
+          )
+          && (
+            !request.resource.data.keys().hasAny([
+              'photoPath'
+            ])
+            || request.resource.data.photoPath == null
+            || request.resource.data.photoPath ==
+              'post_photos/' + request.auth.uid + '/' +
+              postId + '/image.png'
+          )
+          && request.resource.data.createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isOwner(
+        resource.data.authorUid
+      );
+
+      match /likes/{uid} {
+
+        allow get, list: if canReadPost(postId);
+
+        allow create: if isOwner(uid)
+            && canReadPost(postId)
+            && request.resource.data.keys().hasOnly([
+              'createdAt'
+            ])
+            && request.resource.data.createdAt == request.time;
+
+        allow delete: if isOwner(uid)
+            && canReadPost(postId);
+
+        allow update: if false;
+      }
+
+      match /comments/{commentId} {
+
+        allow get, list: if canReadPost(postId);
+
+        allow create: if canReadPost(postId)
+            && request.resource.data.keys().hasOnly([
+              'authorUid',
+              'author',
+              'body',
+              'createdAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'authorUid',
+              'author',
+              'body',
+              'createdAt'
+            ])
+            && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.author is string
+            && request.resource.data.author.size() > 0
+            && request.resource.data.author.size() <= 80
+            && request.resource.data.body is string
+            && request.resource.data.body.size() > 0
+            && request.resource.data.body.size() <= 280
+            && request.resource.data.createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
