@@ -23,10 +23,12 @@ class ShareWorkoutScreen extends StatefulWidget {
 class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
   Workout? _workout;
   String _caption = '';
+
   bool _includeDuration = false;
   bool _includeExercises = false;
   bool _includeSets = false;
   bool _includeWeights = false;
+
   WorkoutPhoto? _photo;
   PostAudience _audience = PostAudience.onlyMe;
 
@@ -56,8 +58,12 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
         ),
       ),
     );
+
     if (!mounted || selection == null) return;
-    setState(() => _photo = selection.photo);
+
+    setState(() {
+      _photo = selection.photo;
+    });
   }
 
   String _setDetails(WorkoutExercise exercise) {
@@ -67,11 +73,13 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
             ? '${set.reps} reps × ${set.weight} ${set.unit.name}'
             : '${set.reps} reps',
     ];
+
     return details.join(' · ');
   }
 
   WorkoutPost _buildPost() {
     final workout = _workout;
+
     return WorkoutPost(
       author: widget.author,
       caption: _caption.trim(),
@@ -96,6 +104,7 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final localizations = MaterialLocalizations.of(context);
+
     final workout = _workout;
     final post = _buildPost();
 
@@ -148,7 +157,9 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                     minLines: 2,
                     maxLines: 4,
                     textCapitalization: TextCapitalization.sentences,
-                    onChanged: (value) => setState(() => _caption = value),
+                    onChanged: (value) {
+                      setState(() => _caption = value);
+                    },
                   ),
                   if (workout != null) ...[
                     const SizedBox(height: 8),
@@ -157,8 +168,11 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Workout duration'),
                       value: _includeDuration,
-                      onChanged: (value) =>
-                          setState(() => _includeDuration = value ?? false),
+                      onChanged: (value) {
+                        setState(() {
+                          _includeDuration = value ?? false;
+                        });
+                      },
                     ),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
@@ -167,6 +181,7 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                       onChanged: (value) {
                         setState(() {
                           _includeExercises = value ?? false;
+
                           if (!_includeExercises) {
                             _includeSets = false;
                             _includeWeights = false;
@@ -179,10 +194,15 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                       title: const Text('Sets and reps'),
                       value: _includeSets,
                       onChanged: _includeExercises
-                          ? (value) => setState(() {
-                              _includeSets = value ?? false;
-                              if (!_includeSets) _includeWeights = false;
-                            })
+                          ? (value) {
+                              setState(() {
+                                _includeSets = value ?? false;
+
+                                if (!_includeSets) {
+                                  _includeWeights = false;
+                                }
+                              });
+                            }
                           : null,
                     ),
                     CheckboxListTile(
@@ -190,8 +210,11 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                       title: const Text('Weights'),
                       value: _includeWeights,
                       onChanged: _includeSets
-                          ? (value) =>
-                                setState(() => _includeWeights = value ?? false)
+                          ? (value) {
+                              setState(() {
+                                _includeWeights = value ?? false;
+                              });
+                            }
                           : null,
                     ),
                   ],
@@ -207,7 +230,7 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Audience',
                       border: OutlineInputBorder(),
-                      helperText: 'Posts stay in this preview session.',
+                      helperText: 'Only me posts are visible only to you.',
                     ),
                     items: [
                       for (final audience in PostAudience.values)
@@ -238,9 +261,15 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                     const Text('Add a caption or include a workout detail.'),
                     const SizedBox(height: 8),
                   ],
-                  // TODO: Publish approved media through the feed repository.
+                  if (_photo != null)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Photo uploads are not available yet. Remove the photo to share.',
+                      ),
+                    ),
                   FilledButton(
-                    onPressed: post.hasContent
+                    onPressed: post.hasTextContent && _photo == null
                         ? () => Navigator.of(context).pop(_buildPost())
                         : null,
                     child: const Text('Share Post'),
