@@ -4,13 +4,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Check that the user owns this profile.
     function isOwner(uid) {
       return request.auth != null
           && request.auth.uid == uid;
     }
 
-    // Validate the profile fields.
     function validProfile() {
       let p = request.resource.data;
 
@@ -27,16 +25,74 @@ service cloud.firestore {
           && p.updatedAt is timestamp;
     }
 
-    // Private user profiles.
+    function validWorkoutDetails(data) {
+      return data.keys().hasAll([
+            'id',
+            'performedAt',
+            'durationMinutes',
+            'exercises'
+          ])
+          && data.id is int
+          && data.id > 0
+          && data.performedAt is timestamp
+          && data.durationMinutes is int
+          && data.durationMinutes > 0
+          && data.exercises is list
+          && data.exercises.size() > 0
+          && data.exercises.size() <= 100;
+    }
+
+    function validWorkout() {
+      let w = request.resource.data;
+
+      return w.keys().hasOnly([
+            'id',
+            'performedAt',
+            'durationMinutes',
+            'exercises',
+            'deleted',
+            'updatedAt'
+          ])
+          && validWorkoutDetails(w)
+          && w.deleted is bool
+          && w.updatedAt is timestamp;
+    }
+
+    function validRevision() {
+      let r = request.resource.data;
+
+      return r.keys().hasOnly([
+            'change',
+            'recordedAt',
+            'workoutSnapshot'
+          ])
+          && r.keys().hasAll([
+            'change',
+            'recordedAt',
+            'workoutSnapshot'
+          ])
+          && r.change in [
+            'created',
+            'edited',
+            'deleted',
+            'restored'
+          ]
+          && r.recordedAt is timestamp
+          && r.workoutSnapshot is map
+          && r.workoutSnapshot.keys().hasOnly([
+            'id',
+            'performedAt',
+            'durationMinutes',
+            'exercises'
+          ])
+          && validWorkoutDetails(r.workoutSnapshot);
+    }
+
     match /users/{uid} {
 
-      // Users can read only their own profile.
       allow get: if isOwner(uid);
-
-      // Nobody can list every user's profile.
       allow list: if false;
 
-      // Users can create their own private profile.
       allow create: if isOwner(uid)
           && request.resource.data.keys().hasOnly([
             'displayName',
@@ -59,7 +115,6 @@ service cloud.firestore {
           && request.resource.data.profileVisibility == 'private'
           && validProfile();
 
-      // Users can update only editable profile fields.
       allow update: if isOwner(uid)
           && request.resource.data.diff(resource.data)
               .affectedKeys().hasOnly([
@@ -72,11 +127,31 @@ service cloud.firestore {
               ])
           && validProfile();
 
-      // Do not allow profile deletion from the app yet.
       allow delete: if false;
-    }
 
-    // Every other collection remains inaccessible
-    // until we add its own security rules.
+      match /workouts/{workoutId} {
+
+        allow get, list: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+            && validWorkout();
+
+        allow update: if isOwner(uid)
+            && validWorkout()
+            && request.resource.data.id == resource.data.id;
+
+        allow delete: if false;
+
+        match /revisions/{revisionId} {
+
+          allow get, list: if isOwner(uid);
+
+          allow create: if isOwner(uid)
+              && validRevision();
+
+          allow update, delete: if false;
+        }
+      }
+    }
   }
 }
