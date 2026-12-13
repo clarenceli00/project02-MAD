@@ -1,11 +1,20 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'firebase_options.dart';
+import 'services/notification_service.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,16 +26,22 @@ Future<void> main() async {
     defaultValue: false,
   );
 
+  final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   if (useEmulators) {
-    final host = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-        ? '10.0.2.2'
-        : '127.0.0.1';
+    final host = isAndroid ? '10.0.2.2' : '127.0.0.1';
 
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
 
     debugPrint('Connected to Firebase emulators');
+  } else if (isAndroid) {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   }
 
   runApp(const BeastModeApp());
+
+  if (isAndroid && !useEmulators) {
+    unawaited(NotificationService.instance.initialize());
+  }
 }
