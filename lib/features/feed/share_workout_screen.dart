@@ -70,7 +70,8 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
     final details = [
       for (final set in exercise.sets)
         _includeWeights
-            ? '${set.reps} reps × ${set.weight} ${set.unit.name}'
+            ? '${set.reps} reps × '
+                  '${set.weight} ${set.unit.name}'
             : '${set.reps} reps',
     ];
 
@@ -121,7 +122,10 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (widget.workouts.isEmpty)
-                    const Text('Save a workout in Log to include it in a post.')
+                    const Text(
+                      'Save a workout in Log '
+                      'to include it in a post.',
+                    )
                   else
                     DropdownButtonFormField<Workout>(
                       isExpanded: true,
@@ -158,7 +162,9 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                     maxLines: 4,
                     textCapitalization: TextCapitalization.sentences,
                     onChanged: (value) {
-                      setState(() => _caption = value);
+                      setState(() {
+                        _caption = value;
+                      });
                     },
                   ),
                   if (workout != null) ...[
@@ -230,7 +236,9 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Audience',
                       border: OutlineInputBorder(),
-                      helperText: 'Only me posts are visible only to you.',
+                      helperText:
+                          'Only me posts are visible '
+                          'only to you.',
                     ),
                     items: [
                       for (final audience in PostAudience.values)
@@ -241,7 +249,9 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                     ],
                     onChanged: (audience) {
                       if (audience != null) {
-                        setState(() => _audience = audience);
+                        setState(() {
+                          _audience = audience;
+                        });
                       }
                     },
                   ),
@@ -258,18 +268,14 @@ class _ShareWorkoutScreenState extends State<ShareWorkoutScreen> {
                   ),
                   const SizedBox(height: 16),
                   if (!post.hasContent) ...[
-                    const Text('Add a caption or include a workout detail.'),
+                    const Text(
+                      'Add a photo, caption, '
+                      'or workout detail.',
+                    ),
                     const SizedBox(height: 8),
                   ],
-                  if (_photo != null)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        'Photo uploads are not available yet. Remove the photo to share.',
-                      ),
-                    ),
                   FilledButton(
-                    onPressed: post.hasTextContent && _photo == null
+                    onPressed: post.hasContent
                         ? () => Navigator.of(context).pop(_buildPost())
                         : null,
                     child: const Text('Share Post'),
