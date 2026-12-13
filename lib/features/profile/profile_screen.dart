@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../photos/photo_storage_repository.dart';
 import '../photos/photos_screen.dart';
 import '../photos/workout_photo.dart';
 import '../workouts/workout.dart';
@@ -24,23 +26,21 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // Firebase Firestore service.
   final _profileRepository = ProfileRepository();
+  final _photoStorageRepository = PhotoStorageRepository();
 
-  // Saved profile information.
   String _bio = '';
   String _goals = '';
   WeightUnit _weightUnit = WeightUnit.lb;
   bool _isPrivate = true;
   WorkoutPhoto? _photo;
 
-  // Editing states.
   bool _isEditing = false;
   bool _isLoadingProfile = true;
   bool _isSavingProfile = false;
+  bool _isSavingPhoto = false;
   String? _errorMessage;
 
-  // Temporary values while editing.
   late String _draftDisplayName;
   late String _draftBio;
   late String _draftGoals;
@@ -50,25 +50,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-
-    // Load the saved profile when the screen opens.
     _loadProfile();
   }
 
-  // Load profile information from Firestore.
+  // Load profile details and saved photo.
   Future<void> _loadProfile() async {
     try {
       await _profileRepository.createProfileIfMissing();
-
       final profile = await _profileRepository.loadProfile();
+
+      WorkoutPhoto? savedPhoto;
+
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+
+      if (uid != null) {
+        try {
+          savedPhoto = await _photoStorageRepository.loadProfilePhoto(uid);
+        } catch (error) {
+          // Profile details can still load if the photo fails.
+          debugPrint('Could not load profile photo: $error');
+        }
+      }
 
       if (!mounted) return;
 
-      if (profile != null) {
-        setState(() {
+      setState(() {
+        _photo = savedPhoto;
+
+        if (profile != null) {
           _bio = profile['bio'] as String? ?? '';
 
-          // Convert the saved list of goals into text.
           final savedGoals = profile['goalTags'] as List<dynamic>? ?? [];
 
           _goals = savedGoals.whereType<String>().join(', ');
@@ -78,9 +89,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               : WeightUnit.lb;
 
           _isPrivate = profile['profileVisibility'] != 'public';
-        });
-      }
-    } catch (e) {
+        }
+      });
+    } catch (error) {
       if (!mounted) return;
 
       setState(() {
@@ -95,7 +106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // Open Clarence's existing profile editor.
+  // Open the profile editor.
   void _editProfile() {
     setState(() {
       _draftDisplayName = widget.displayName;
@@ -109,7 +120,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  // Save the profile to Firebase Firestore.
+  // Save profile details to Firestore.
   Future<void> _saveProfile() async {
     if (_isSavingProfile) return;
 
@@ -117,7 +128,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!form.validate()) return;
 
-    // Save the form fields into temporary variables.
     form.save();
 
     setState(() {
@@ -126,7 +136,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
 
     try {
-      // Save the profile in Firestore.
       await _profileRepository.saveProfile(
         displayName: _draftDisplayName,
         bio: _draftBio,
@@ -137,7 +146,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       if (!mounted) return;
 
-      // Update the UI only after Firestore saves successfully.
       setState(() {
         _bio = _draftBio;
         _goals = _draftGoals;
@@ -146,16 +154,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _isEditing = false;
       });
 
-      // Update the display name and unit in AppShell.
       widget.onProfileSaved(_draftDisplayName, _weightUnit);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile saved successfully!')),
       );
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
 
-      // Keep the editor open if Firestore fails.
       setState(() {
         _errorMessage = 'Could not save your profile. Please try again.';
       });
@@ -168,8 +174,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // Keep Clarence's existing photo functionality.
+  // Upload, replace, or delete the saved profile photo.
   Future<void> _editPhoto() async {
+    if (_isSavingPhoto) return;
+
     final selection = await Navigator.of(context).push<PhotoSelection>(
       MaterialPageRoute(
         builder: (_) => PhotosScreen(
@@ -181,8 +189,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!mounted || selection == null) return;
 
-    // Photo storage will be implemented separately.
-    setState(() => _photo = selection.photo);
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (uid == null) {
+      setState(() {
+        _errorMessage = 'Sign in to update your profile photo.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isSavingPhoto = true;
+      _errorMessage = null;
+    });
+
+    try {
+      if (selection.photo == null) {
+        // Remove the saved profile photo.
+        await _photoStorageRepository.deleteProfilePhoto(uid);
+      } else {
+        // Upload or replace the saved profile photo.
+        await _photoStorageRepository.uploadProfilePhoto(
+          uid: uid,
+          photo: selection.photo!,
+        );
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _photo = selection.photo;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            selection.photo == null
+                ? 'Profile photo removed.'
+                : 'Profile photo saved!',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Could not save your profile photo. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingPhoto = false;
+        });
+      }
+    }
   }
 
   Future<void> _signOut() async {
@@ -206,7 +266,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!mounted || confirmed != true) return;
 
-    // AuthGate handles the session after sign-out.
     widget.onSignOut?.call();
   }
 
@@ -227,7 +286,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Display the profile.
   Widget _buildProfile() {
     final photo = _photo;
 
@@ -278,9 +336,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 8),
         OutlinedButton(
-          onPressed: _editPhoto,
+          onPressed: _isSavingPhoto ? null : _editPhoto,
           child: Text(
-            photo == null ? 'Add Profile Photo' : 'Change Profile Photo',
+            _isSavingPhoto
+                ? 'Saving photo...'
+                : photo == null
+                ? 'Add Profile Photo'
+                : 'Change Profile Photo',
           ),
         ),
         if (widget.onSignOut != null)
@@ -380,7 +442,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             title: const Text('Private profile'),
             value: _draftIsPrivate,
             onChanged: (value) {
-              setState(() => _draftIsPrivate = value);
+              setState(() {
+                _draftIsPrivate = value;
+              });
             },
           ),
           const SizedBox(height: 16),
@@ -396,7 +460,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: _isSavingProfile
                 ? null
                 : () {
-                    setState(() => _isEditing = false);
+                    setState(() {
+                      _isEditing = false;
+                    });
                   },
             child: const Text('Cancel'),
           ),
