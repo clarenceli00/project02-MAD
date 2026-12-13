@@ -132,6 +132,29 @@ service cloud.firestore {
 
       allow delete: if false;
 
+      // Private list of hidden Feed authors.
+      match /hiddenFeedAuthors/{authorUid} {
+        allow get, list: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+            && authorUid != uid
+            && request.resource.data.keys().hasOnly([
+              'authorName',
+              'createdAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'authorName',
+              'createdAt'
+            ])
+            && request.resource.data.authorName is string
+            && request.resource.data.authorName.size() > 0
+            && request.resource.data.authorName.size() <= 80
+            && request.resource.data.createdAt == request.time;
+
+        allow delete: if isOwner(uid);
+        allow update: if false;
+      }
+
       match /workouts/{workoutId} {
 
         allow get, list: if isOwner(uid);
@@ -188,7 +211,10 @@ service cloud.firestore {
           && request.resource.data.title.size() <= 60
           && request.resource.data.description is string
           && request.resource.data.description.size() <= 240
-          && request.resource.data.metric in ['workouts', 'minutes']
+          && request.resource.data.metric in [
+            'workouts',
+            'minutes'
+          ]
           && request.resource.data.target is int
           && request.resource.data.target > 0
           && request.resource.data.target <= 100000
@@ -331,7 +357,9 @@ service cloud.firestore {
             || request.resource.data.workoutSummary is string
           )
           && (
-            !request.resource.data.keys().hasAny(['photoPath'])
+            !request.resource.data.keys().hasAny([
+              'photoPath'
+            ])
             || request.resource.data.photoPath == null
             || request.resource.data.photoPath ==
               'post_photos/' + request.auth.uid + '/' +
