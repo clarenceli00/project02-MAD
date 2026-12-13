@@ -115,7 +115,7 @@ class WorkoutRepository {
             for (final set in exercise.sets)
               {'reps': set.reps, 'weight': set.weight, 'unit': set.unit.name},
           ],
-          if (photoPath != null) 'photoPath': photoPath,
+          'photoPath': ?photoPath,
         };
       }),
     );
