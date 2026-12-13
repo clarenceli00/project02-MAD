@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,12 +8,12 @@ import '../features/feed/feed_screen.dart';
 import '../features/feed/share_workout_screen.dart';
 import '../features/feed/workout_post.dart';
 import '../features/next_workout/next_workout_screen.dart';
+import '../features/profile/profile_repository.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/progress/progress_screen.dart';
 import '../features/workouts/log_screen.dart';
 import '../features/workouts/workout.dart';
 import '../features/workouts/workout_history.dart';
-import '../features/profile/profile_repository.dart';
 import '../features/workouts/workout_repository.dart';
 
 class AppShell extends StatefulWidget {
@@ -30,6 +31,7 @@ class _AppShellState extends State<AppShell> {
   static const _challengesTabIndex = 2;
   static const _progressTabIndex = 3;
   static const _profileTabIndex = 4;
+
   static const _destinations = [
     NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
     NavigationDestination(icon: Icon(Icons.fitness_center), label: 'Log'),
@@ -39,32 +41,37 @@ class _AppShellState extends State<AppShell> {
   ];
 
   int _selectedIndex = _feedTabIndex;
+
   String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
+
   final _profileRepository = ProfileRepository();
-  final _workoutHistory = WorkoutHistory();
   final _workoutRepository = WorkoutRepository();
+  final _workoutHistory = WorkoutHistory();
+  final _posts = <WorkoutPost>[];
+
+  StreamSubscription<List<WorkoutRevision>>? _workoutSubscription;
 
   bool _isLoadingWorkouts = true;
   String? _workoutLoadError;
 
-  final _posts = <WorkoutPost>[];
-
   @override
   void initState() {
     super.initState();
-
-    // Load the user's profile & workout history when Beast Mode opens.
     _loadProfile();
-    _loadWorkouts();
+    _listenToWorkouts();
+  }
+
+  @override
+  void dispose() {
+    _workoutSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadProfile() async {
     try {
-      // Create a private profile for new users.
       await _profileRepository.createProfileIfMissing();
 
-      // Load the saved profile from Firestore.
       final profile = await _profileRepository.loadProfile();
 
       if (!mounted || profile == null) return;
@@ -79,38 +86,39 @@ class _AppShellState extends State<AppShell> {
     } catch (e) {
       if (!mounted) return;
 
-      // Show an error without crashing the application.
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not load your profile.')),
       );
     }
   }
 
-  Future<void> _loadWorkouts() async {
-    try {
-      final revisions = await _workoutRepository.loadRevisions();
+  Future<void> _listenToWorkouts() async {
+    await _workoutSubscription?.cancel();
 
-      if (!mounted) return;
+    if (!mounted) return;
 
-      setState(() {
-        _workoutHistory.loadRevisions(revisions);
-        _workoutLoadError = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
+    _workoutSubscription = _workoutRepository.watchRevisions().listen(
+      (revisions) {
+        if (!mounted) return;
 
-      setState(() {
-        _workoutLoadError = 'Could not load workout history. Please try again.';
-      });
+        setState(() {
+          _workoutHistory.loadRevisions(revisions);
+          _isLoadingWorkouts = false;
+          _workoutLoadError = null;
+        });
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Workout synchronization failed: $error');
 
-      debugPrint('Workout history load failed: $e');
-    } finally {
-      if (mounted) {
+        if (!mounted) return;
+
         setState(() {
           _isLoadingWorkouts = false;
+          _workoutLoadError =
+              'Could not load workout history. Please try again.';
         });
-      }
-    }
+      },
+    );
   }
 
   void _retryLoadWorkouts() {
@@ -121,12 +129,14 @@ class _AppShellState extends State<AppShell> {
       _workoutLoadError = null;
     });
 
-    _loadWorkouts();
+    _listenToWorkouts();
   }
 
   void _deletePost(WorkoutPost post) {
     if (!_posts.contains(post)) return;
+
     setState(() => _posts.remove(post));
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -136,9 +146,11 @@ class _AppShellState extends State<AppShell> {
             label: 'Undo',
             onPressed: () {
               if (!mounted || _posts.contains(post)) return;
+
               final index = _posts.indexWhere(
                 (other) => other.createdAt.isBefore(post.createdAt),
               );
+
               setState(
                 () => _posts.insert(index < 0 ? _posts.length : index, post),
               );
@@ -150,8 +162,14 @@ class _AppShellState extends State<AppShell> {
 
   void _removePostPhoto(WorkoutPost post) {
     final index = _posts.indexOf(post);
-    if (index < 0 || post.photo == null || !post.hasTextContent) return;
-    setState(() => _posts[index] = post.withoutPhoto());
+
+    if (index < 0 || post.photo == null || !post.hasTextContent) {
+      return;
+    }
+
+    setState(() {
+      _posts[index] = post.withoutPhoto();
+    });
   }
 
   Future<void> _openNewPost() async {
@@ -163,8 +181,11 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     );
+
     if (!mounted || post == null) return;
+
     setState(() => _posts.insert(0, post));
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Post added to your preview feed.')),
     );
@@ -179,7 +200,9 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     );
+
     if (!mounted || workout == null) return;
+
     await _saveWorkout(workout);
   }
 
@@ -315,7 +338,6 @@ class _AppShellState extends State<AppShell> {
                           _changeWorkoutStatus(id, deleted: true),
                       onWorkoutRestored: (id) =>
                           _changeWorkoutStatus(id, deleted: false),
-
                       onNextWorkout: _openNextWorkout,
                       preferredWeightUnit: _preferredWeightUnit,
                     )
