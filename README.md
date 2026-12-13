@@ -86,7 +86,6 @@ firestore.rules               # Firestore access rules
 storage.rules                 # Firebase Storage access rules
 firebase.json                 # Emulator configuration
 pubspec.yaml                  # Flutter dependencies
-screenshots/                  # Submission screenshots
 ```
 
 ## Running the app locally
@@ -180,21 +179,6 @@ The following checks were carried out during development:
 | Analytics | Event logging implemented; dashboard delivery verification skipped |
 
 **Pagination and hidden-user filtering:** Implemented in the Feed, with a load-more control and persistent hidden-user records. These are client-side presentation features and do not constitute account-wide blocking. Additional pages are fetched on demand rather than continuously streamed.
-
-## Screenshots
-
-Place the final screenshots in `screenshots/` using these names. The links below will display after the images are added to the repository.
-
-| Screen | Evidence |
-| --- | --- |
-| Authentication | [Login / Register](screenshots/01-auth.png) |
-| Feed | [Posts and photos](screenshots/02-feed.png) |
-| Workout log | [Saved workout and exercise](screenshots/03-workout.png) |
-| Challenges | [Challenge progress](screenshots/04-challenges.png) |
-| Progress | [Workout chart](screenshots/05-progress.png) |
-| Profile | [Saved profile photo](screenshots/06-profile.png) |
-| Next Workout | [Recommendation screen](screenshots/07-next-workout.png) |
-| Firebase Emulator Suite | [Local database and storage](screenshots/08-firebase.png) |
 
 ## Building an Android APK
 
