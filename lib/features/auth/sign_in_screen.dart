@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import '../../app/app_shell.dart';
 import 'auth_repository.dart';
 import 'password_reset_screen.dart';
 import 'register_screen.dart';
@@ -34,10 +33,9 @@ class _SignInScreenState extends State<SignInScreen> {
 
   // Sign in using Firebase Authentication.
   Future<void> _openHome() async {
-    // Prevent multiple sign-in requests.
     if (_isLoading) return;
 
-    // Check that both fields are filled in.
+    // Make sure both fields are filled in.
     if (_email.text.trim().isEmpty || _password.text.isEmpty) {
       setState(() {
         _errorMessage = 'Enter your email and password.';
@@ -54,41 +52,11 @@ class _SignInScreenState extends State<SignInScreen> {
       // Sign in with Firebase.
       await _auth.signIn(_email.text.trim(), _password.text);
 
-      if (!mounted) return;
-
-      // Open Clarence's existing home screen.
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (homeContext) => AppShell(
-            onSignOut: () async {
-              try {
-                // Sign out from Firebase.
-                await _auth.signOut();
-
-                if (!homeContext.mounted) return;
-
-                // Return to Sign In screen.
-                Navigator.of(homeContext).pushAndRemoveUntil<void>(
-                  MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
-                  (_) => false,
-                );
-              } catch (e) {
-                if (!homeContext.mounted) return;
-
-                ScaffoldMessenger.of(homeContext).showSnackBar(
-                  const SnackBar(
-                    content: Text('Sign out failed. Please try again.'),
-                  ),
-                );
-              }
-            },
-          ),
-        ),
-      );
+      // AuthGate automatically opens AppShell
+      // after Firebase signs in successfully.
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
-      // Show helpful Firebase error messages.
       setState(() {
         if (e.code == 'invalid-credential' ||
             e.code == 'wrong-password' ||
@@ -183,7 +151,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
                   const SizedBox(height: 12),
 
-                  // Display sign-in errors.
+                  // Display error messages.
                   if (_errorMessage != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -203,7 +171,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
                   const SizedBox(height: 8),
 
-                  // Google sign-in (will implement later).
+                  // Google sign-in (to be implemented later).
                   OutlinedButton(
                     onPressed: () {
                       ScaffoldMessenger.of(context)
