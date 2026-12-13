@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
+import '../photos/photo_storage_repository.dart';
 import 'workout_post.dart';
 
 class FeedRepository {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  final PhotoStorageRepository _photos = PhotoStorageRepository();
 
   String get _uid {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -31,6 +35,7 @@ class FeedRepository {
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? ownSub;
 
     QuerySnapshot<Map<String, dynamic>>? publicSnapshot;
+
     QuerySnapshot<Map<String, dynamic>>? ownSnapshot;
 
     int version = 0;
@@ -124,6 +129,10 @@ class FeedRepository {
 
     final liked = likes.docs.any((entry) => entry.id == uid);
 
+    final photoPath = data['photoPath'] as String?;
+
+    final photo = photoPath == null ? null : await _photos.load(photoPath);
+
     return WorkoutPost(
       id: doc.id,
       authorUid: data['authorUid'] as String,
@@ -131,6 +140,7 @@ class FeedRepository {
       caption: data['caption'] as String,
       audience: PostAudience.values.byName(data['audience'] as String),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      photo: photo,
       exercises: [
         for (final raw in data['exercises'] as List<dynamic>)
           (
@@ -154,34 +164,64 @@ class FeedRepository {
   }
 
   Future<void> create(WorkoutPost post) async {
-    if (post.photo != null) {
-      throw StateError('Photo upload requires Firebase Storage.');
+    if (!post.hasContent) {
+      throw StateError('Add a photo, caption, or workout details.');
     }
 
-    if (!post.hasTextContent) {
-      throw StateError('Add a caption or workout details.');
-    }
+    final uid = _uid;
+    final postRef = _posts.doc();
 
-    await _posts.add({
-      'authorUid': _uid,
-      'author': post.author,
-      'caption': post.caption,
-      'audience': post.audience.name,
-      'createdAt': FieldValue.serverTimestamp(),
-      'exercises': [
-        for (final exercise in post.exercises)
-          {'name': exercise.name, 'details': exercise.details},
-      ],
-      'workoutSummary': post.workoutSummary,
-    });
+    String? photoPath;
+
+    try {
+      if (post.photo != null) {
+        photoPath = await _photos.uploadPostPhoto(
+          uid: uid,
+          postId: postRef.id,
+          photo: post.photo!,
+        );
+      }
+
+      await postRef.set({
+        'authorUid': uid,
+        'author': post.author,
+        'caption': post.caption,
+        'audience': post.audience.name,
+        'createdAt': FieldValue.serverTimestamp(),
+        'exercises': [
+          for (final exercise in post.exercises)
+            {'name': exercise.name, 'details': exercise.details},
+        ],
+        'workoutSummary': post.workoutSummary,
+        'photoPath': photoPath,
+      });
+    } catch (error) {
+      if (photoPath != null) {
+        try {
+          await _photos.delete(photoPath);
+        } catch (cleanupError) {
+          debugPrint('Photo cleanup failed: $cleanupError');
+        }
+      }
+
+      rethrow;
+    }
   }
 
   Future<void> delete(WorkoutPost post) async {
-    if (post.id == null || post.authorUid != _uid) {
+    final uid = _uid;
+
+    if (post.id == null || post.authorUid != uid) {
       throw StateError('Cannot delete this post.');
     }
 
     await _posts.doc(post.id).delete();
+
+    try {
+      await _photos.delete('post_photos/$uid/${post.id}/image.png');
+    } catch (error) {
+      debugPrint('Post photo cleanup failed: $error');
+    }
   }
 
   Future<void> toggleLike(WorkoutPost post) async {
