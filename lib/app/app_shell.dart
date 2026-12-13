@@ -13,6 +13,7 @@ import '../features/workouts/log_screen.dart';
 import '../features/workouts/workout.dart';
 import '../features/workouts/workout_history.dart';
 import '../features/profile/profile_repository.dart';
+import '../features/workouts/workout_repository.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, this.onSignOut});
@@ -42,14 +43,20 @@ class _AppShellState extends State<AppShell> {
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
   final _profileRepository = ProfileRepository();
   final _workoutHistory = WorkoutHistory();
+  final _workoutRepository = WorkoutRepository();
+
+  bool _isLoadingWorkouts = true;
+  String? _workoutLoadError;
+
   final _posts = <WorkoutPost>[];
 
   @override
   void initState() {
     super.initState();
 
-    // Load the user's profile when Beast Mode opens.
+    // Load the user's profile & workout history when Beast Mode opens.
     _loadProfile();
+    _loadWorkouts();
   }
 
   Future<void> _loadProfile() async {
@@ -78,6 +85,44 @@ class _AppShellState extends State<AppShell> {
         const SnackBar(content: Text('Could not load your profile.')),
       );
     }
+  }
+
+  Future<void> _loadWorkouts() async {
+    try {
+      final revisions = await _workoutRepository.loadRevisions();
+
+      if (!mounted) return;
+
+      setState(() {
+        _workoutHistory.loadRevisions(revisions);
+        _workoutLoadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _workoutLoadError = 'Could not load workout history. Please try again.';
+      });
+
+      debugPrint('Workout history load failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingWorkouts = false;
+        });
+      }
+    }
+  }
+
+  void _retryLoadWorkouts() {
+    if (_isLoadingWorkouts) return;
+
+    setState(() {
+      _isLoadingWorkouts = true;
+      _workoutLoadError = null;
+    });
+
+    _loadWorkouts();
   }
 
   void _deletePost(WorkoutPost post) {
@@ -164,51 +209,69 @@ class _AppShellState extends State<AppShell> {
             ),
         ],
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          for (final (index, destination) in _destinations.indexed)
-            if (index == _feedTabIndex)
-              FeedScreen(
-                posts: _posts,
-                displayName: _displayName,
-                onDeletePost: _deletePost,
-                onRemovePhoto: _removePostPhoto,
-              )
-            else if (index == _logTabIndex)
-              LogScreen(
-                history: _workoutHistory,
-                onWorkoutSaved: _saveWorkout,
-                onWorkoutDeleted: (id) =>
-                    setState(() => _workoutHistory.delete(id, DateTime.now())),
-                onWorkoutRestored: (id) =>
-                    setState(() => _workoutHistory.restore(id, DateTime.now())),
-                onNextWorkout: _openNextWorkout,
-                preferredWeightUnit: _preferredWeightUnit,
-              )
-            else if (index == _challengesTabIndex)
-              ChallengesScreen(workouts: workouts)
-            else if (index == _progressTabIndex)
-              ProgressScreen(
-                workouts: workouts,
-                weightUnit: _preferredWeightUnit,
-                onNextWorkout: _openNextWorkout,
-              )
-            else if (index == _profileTabIndex)
-              ProfileScreen(
-                displayName: _displayName,
-                onSignOut: widget.onSignOut,
-                onProfileSaved: (name, unit) {
-                  setState(() {
-                    _displayName = name;
-                    _preferredWeightUnit = unit;
-                  });
-                },
-              )
-            else
-              Center(child: Text('${destination.label} is coming soon.')),
-        ],
-      ),
+      body: _isLoadingWorkouts
+          ? const Center(child: CircularProgressIndicator())
+          : _workoutLoadError != null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_workoutLoadError!),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _retryLoadWorkouts,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            )
+          : IndexedStack(
+              index: _selectedIndex,
+              children: [
+                for (final (index, destination) in _destinations.indexed)
+                  if (index == _feedTabIndex)
+                    FeedScreen(
+                      posts: _posts,
+                      displayName: _displayName,
+                      onDeletePost: _deletePost,
+                      onRemovePhoto: _removePostPhoto,
+                    )
+                  else if (index == _logTabIndex)
+                    LogScreen(
+                      history: _workoutHistory,
+                      onWorkoutSaved: _saveWorkout,
+                      onWorkoutDeleted: (id) => setState(
+                        () => _workoutHistory.delete(id, DateTime.now()),
+                      ),
+                      onWorkoutRestored: (id) => setState(
+                        () => _workoutHistory.restore(id, DateTime.now()),
+                      ),
+                      onNextWorkout: _openNextWorkout,
+                      preferredWeightUnit: _preferredWeightUnit,
+                    )
+                  else if (index == _challengesTabIndex)
+                    ChallengesScreen(workouts: workouts)
+                  else if (index == _progressTabIndex)
+                    ProgressScreen(
+                      workouts: workouts,
+                      weightUnit: _preferredWeightUnit,
+                      onNextWorkout: _openNextWorkout,
+                    )
+                  else if (index == _profileTabIndex)
+                    ProfileScreen(
+                      displayName: _displayName,
+                      onSignOut: widget.onSignOut,
+                      onProfileSaved: (name, unit) {
+                        setState(() {
+                          _displayName = name;
+                          _preferredWeightUnit = unit;
+                        });
+                      },
+                    )
+                  else
+                    Center(child: Text('${destination.label} is coming soon.')),
+              ],
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
