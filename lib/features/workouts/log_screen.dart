@@ -75,6 +75,24 @@ class _LogScreenState extends State<LogScreen> {
       );
   }
 
+  Future<void> _restore(int id) async {
+    final success = await widget.onWorkoutRestored(id);
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            success
+                ? 'Workout restored successfully!'
+                : 'Could not restore workout.',
+          ),
+        ),
+      );
+  }
+
   Widget _workoutTile(Workout workout, {required bool deleted}) {
     final localizations = MaterialLocalizations.of(context);
     return ListTile(
