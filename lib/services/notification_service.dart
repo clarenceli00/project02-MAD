@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
@@ -27,9 +25,6 @@ class NotificationService {
 
   final ValueNotifier<String?> requestedScreen = ValueNotifier<String?>(null);
 
-  StreamSubscription<RemoteMessage>? _messageSubscription;
-  StreamSubscription<RemoteMessage>? _openedSubscription;
-
   bool _initialized = false;
 
   Future<void> initialize() async {
@@ -41,7 +36,7 @@ class NotificationService {
 
     _initialized = true;
 
-    _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
+    FirebaseMessaging.onMessage.listen((message) {
       final screen = _screenFromMessage(message);
 
       foregroundMessage.value = BeastNotification(
@@ -51,19 +46,27 @@ class NotificationService {
       );
     });
 
-    _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
-      _handleOpenedMessage,
+    FirebaseMessaging.onMessageOpenedApp.listen(_handleOpenedMessage);
+
+    final messaging = FirebaseMessaging.instance;
+
+    messaging.onRegistered.listen(
+      (String installationId) {
+        if (kDebugMode) {
+          debugPrint('Firebase Installation ID: $installationId');
+        }
+      },
+      onError: (Object error) {
+        debugPrint('FCM registration failed: $error');
+      },
     );
 
     try {
-      final initialMessage = await FirebaseMessaging.instance
-          .getInitialMessage();
+      final initialMessage = await messaging.getInitialMessage();
 
       if (initialMessage != null) {
         _handleOpenedMessage(initialMessage);
       }
-
-      final messaging = FirebaseMessaging.instance;
 
       final settings = await messaging.requestPermission(
         alert: true,
@@ -80,15 +83,11 @@ class NotificationService {
         return;
       }
 
+      await messaging.register();
+
       await messaging.subscribeToTopic(announcementsTopic);
 
       debugPrint('Subscribed to FCM topic: $announcementsTopic');
-
-      final token = await messaging.getToken();
-
-      if (token != null) {
-        debugPrint('FCM registration token: $token');
-      }
     } catch (error) {
       debugPrint('FCM initialization failed: $error');
     }
