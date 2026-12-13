@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'feed_repository.dart';
 import 'post_comments_screen.dart';
 import 'workout_post.dart';
 import 'workout_post_card.dart';
@@ -9,12 +11,14 @@ class FeedScreen extends StatefulWidget {
     super.key,
     required this.posts,
     required this.displayName,
+    required this.repository,
     required this.onDeletePost,
     required this.onRemovePhoto,
   });
 
   final List<WorkoutPost> posts;
   final String displayName;
+  final FeedRepository repository;
   final ValueChanged<WorkoutPost> onDeletePost;
   final ValueChanged<WorkoutPost> onRemovePhoto;
 
@@ -23,56 +27,54 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  static const _sampleAuthor = 'Beast 4721';
-  bool _sampleAuthorBlocked = false;
+  Future<void> _toggleLike(WorkoutPost post) async {
+    try {
+      await widget.repository.toggleLike(post);
 
-  final _sampleEngagement = WorkoutPostEngagement(
-    initialLikes: 4,
-    comments: const [
-      PostComment(
-        author: 'Beast 6380',
-        body: 'Nice work getting all three sets in!',
-      ),
-      PostComment(
-        author: 'Beast 2045',
-        body: 'That last set is always the toughest.',
-      ),
-    ],
-  );
+      if (mounted) {
+        setState(post.engagement.toggleLike);
+      }
+    } catch (e) {
+      if (!mounted) return;
 
-  Future<void> _openComments(WorkoutPostEngagement engagement) async {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not update like.')));
+    }
+  }
+
+  Future<void> _openComments(WorkoutPost post) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => PostCommentsScreen(
-          engagement: engagement,
+          engagement: post.engagement,
           displayName: widget.displayName,
+          onSubmit: (body) async {
+            try {
+              await widget.repository.addComment(
+                post,
+                body,
+                widget.displayName,
+              );
+
+              return true;
+            } catch (e) {
+              return false;
+            }
+          },
         ),
       ),
     );
-    if (mounted) setState(() {});
-  }
 
-  void _blockSampleAuthor() {
-    setState(() => _sampleAuthorBlocked = true);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('$_sampleAuthor blocked.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              if (mounted) setState(() => _sampleAuthorBlocked = false);
-            },
-          ),
-        ),
-      );
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    // TODO: Load a paginated feed with server-enforced audience permissions.
     final localizations = MaterialLocalizations.of(context);
+
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
     return SafeArea(
       child: Align(
         alignment: Alignment.topCenter,
@@ -81,31 +83,8 @@ class _FeedScreenState extends State<FeedScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (widget.posts.isEmpty && _sampleAuthorBlocked)
-                const Center(child: Text('No posts to show.')),
-              if (widget.posts.isEmpty && !_sampleAuthorBlocked)
-                WorkoutPostCard(
-                  author: _sampleAuthor,
-                  subtitle: 'Today · Sample post',
-                  caption: 'Finally got all three sets at 135 lb.',
-                  exercises: const [
-                    (name: 'Bench Press', details: '3 sets · 8 reps each'),
-                  ],
-                  workoutSummary: '25 min · 1 exercise',
-                  engagement: _sampleEngagement,
-                  onToggleLike: () => setState(_sampleEngagement.toggleLike),
-                  onOpenComments: () => _openComments(_sampleEngagement),
-                  actions: PopupMenuButton<VoidCallback>(
-                    tooltip: 'Post options',
-                    onSelected: (action) => action(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: _blockSampleAuthor,
-                        child: const Text('Block User'),
-                      ),
-                    ],
-                  ),
-                ),
+              if (widget.posts.isEmpty)
+                const Center(child: Text('No posts yet. Share a workout!')),
               for (final post in widget.posts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -119,23 +98,25 @@ class _FeedScreenState extends State<FeedScreen> {
                     workoutSummary: post.workoutSummary,
                     photo: post.photo,
                     engagement: post.engagement,
-                    onToggleLike: () => setState(post.engagement.toggleLike),
-                    onOpenComments: () => _openComments(post.engagement),
-                    actions: PopupMenuButton<VoidCallback>(
-                      tooltip: 'Post options',
-                      onSelected: (action) => action(),
-                      itemBuilder: (_) => [
-                        if (post.photo != null && post.hasTextContent)
-                          PopupMenuItem(
-                            value: () => widget.onRemovePhoto(post),
-                            child: const Text('Remove Photo'),
+                    onToggleLike: () => _toggleLike(post),
+                    onOpenComments: () => _openComments(post),
+                    actions: post.authorUid != currentUid
+                        ? null
+                        : PopupMenuButton<VoidCallback>(
+                            tooltip: 'Post options',
+                            onSelected: (action) => action(),
+                            itemBuilder: (_) => [
+                              if (post.photo != null && post.hasTextContent)
+                                PopupMenuItem(
+                                  value: () => widget.onRemovePhoto(post),
+                                  child: const Text('Remove Photo'),
+                                ),
+                              PopupMenuItem(
+                                value: () => widget.onDeletePost(post),
+                                child: const Text('Delete Post'),
+                              ),
+                            ],
                           ),
-                        PopupMenuItem(
-                          value: () => widget.onDeletePost(post),
-                          child: const Text('Delete Post'),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
             ],
