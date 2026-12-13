@@ -17,6 +17,7 @@ import '../features/workouts/log_screen.dart';
 import '../features/workouts/workout.dart';
 import '../features/workouts/workout_history.dart';
 import '../features/workouts/workout_repository.dart';
+import '../services/notification_service.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, this.onSignOut});
@@ -52,6 +53,7 @@ class _AppShellState extends State<AppShell> {
   final _workoutRepository = WorkoutRepository();
   final _feedRepository = FeedRepository();
   final _workoutHistory = WorkoutHistory();
+  final _notificationService = NotificationService.instance;
 
   List<WorkoutPost> _posts = [];
 
@@ -66,6 +68,20 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
 
+    _notificationService.requestedScreen.addListener(
+      _handleNotificationNavigation,
+    );
+
+    _notificationService.foregroundMessage.addListener(
+      _showForegroundNotification,
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _handleNotificationNavigation();
+      }
+    });
+
     _loadProfile();
     _listenToWorkouts();
     _listenToFeed();
@@ -73,9 +89,59 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _notificationService.requestedScreen.removeListener(
+      _handleNotificationNavigation,
+    );
+
+    _notificationService.foregroundMessage.removeListener(
+      _showForegroundNotification,
+    );
+
     _workoutSubscription?.cancel();
     _feedSubscription?.cancel();
+
     super.dispose();
+  }
+
+  void _handleNotificationNavigation() {
+    final screen = _notificationService.requestedScreen.value;
+
+    if (screen == null || !mounted) return;
+
+    final index = switch (screen) {
+      'feed' => _feedTabIndex,
+      'challenges' => _challengesTabIndex,
+      _ => null,
+    };
+
+    _notificationService.requestedScreen.value = null;
+
+    if (index != null) {
+      setState(() {
+        _selectedIndex = index;
+      });
+    }
+  }
+
+  void _showForegroundNotification() {
+    final notification = _notificationService.foregroundMessage.value;
+
+    if (notification == null || !mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${notification.title}: ${notification.body}'),
+        action: notification.screen == null
+            ? null
+            : SnackBarAction(
+                label: 'View',
+                onPressed: () {
+                  _notificationService.requestedScreen.value =
+                      notification.screen;
+                },
+              ),
+      ),
+    );
   }
 
   Future<void> _trackEvent(String name, Map<String, Object> parameters) async {
@@ -84,8 +150,8 @@ class _AppShellState extends State<AppShell> {
         name: name,
         parameters: parameters,
       );
-    } catch (e) {
-      debugPrint('Analytics event failed: $e');
+    } catch (error) {
+      debugPrint('Analytics event failed: $error');
     }
   }
 
@@ -104,7 +170,7 @@ class _AppShellState extends State<AppShell> {
             ? WeightUnit.kg
             : WeightUnit.lb;
       });
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -182,8 +248,8 @@ class _AppShellState extends State<AppShell> {
 
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Post deleted.')));
-    } catch (e) {
-      debugPrint('Post deletion failed: $e');
+    } catch (error) {
+      debugPrint('Post deletion failed: $error');
 
       if (!mounted) return;
 
@@ -227,8 +293,8 @@ class _AppShellState extends State<AppShell> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Post shared successfully.')),
       );
-    } catch (e) {
-      debugPrint('Post sharing failed: $e');
+    } catch (error) {
+      debugPrint('Post sharing failed: $error');
 
       if (!mounted) return;
 
@@ -258,7 +324,6 @@ class _AppShellState extends State<AppShell> {
     final previousRevisions = _workoutHistory.revisionsFor(workout.id);
 
     final previewHistory = WorkoutHistory();
-
     previewHistory.loadRevisions(previousRevisions);
     previewHistory.save(workout, now);
 
@@ -287,8 +352,8 @@ class _AppShellState extends State<AppShell> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Workout saved successfully!')),
       );
-    } catch (e) {
-      debugPrint('Workout save failed: $e');
+    } catch (error) {
+      debugPrint('Workout save failed: $error');
 
       if (!mounted) return;
 
@@ -331,9 +396,8 @@ class _AppShellState extends State<AppShell> {
       });
 
       return true;
-    } catch (e) {
-      debugPrint('Workout status update failed: $e');
-
+    } catch (error) {
+      debugPrint('Workout status update failed: $error');
       return false;
     }
   }
@@ -341,7 +405,6 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final title = _destinations[_selectedIndex].label;
-
     final workouts = _workoutHistory.activeWorkouts;
 
     return Scaffold(
