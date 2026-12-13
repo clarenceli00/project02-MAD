@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 class AuthRepository {
   // Connect to Firebase Authentication.
@@ -36,5 +37,20 @@ class AuthRepository {
   // Sign out.
   Future<void> signOut() async {
     await _auth.signOut();
+  }
+
+  // Sign in with a Google account on Chrome.
+  Future<void> signInWithGoogle() async {
+    // For now, Google sign-in is only configured for web.
+    if (!kIsWeb) {
+      throw UnsupportedError(
+        'Google sign-in is currently available on web only.',
+      );
+    }
+
+    // Open Google's sign-in popup.
+    final googleProvider = GoogleAuthProvider();
+
+    await _auth.signInWithPopup(googleProvider);
   }
 }
