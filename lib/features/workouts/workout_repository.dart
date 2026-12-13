@@ -17,7 +17,7 @@ class WorkoutRepository {
     return _firestore.collection('users').doc(user.uid).collection('workouts');
   }
 
-  // Save the latest workout and a record of the change.
+  // Save the workout and its revision history.
   Future<void> saveRevision(WorkoutRevision revision) async {
     final workout = revision.workout;
 
@@ -43,9 +43,12 @@ class WorkoutRepository {
     await batch.commit();
   }
 
-  // Load all saved workout revisions for the current user.
-  Future<List<WorkoutRevision>> loadRevisions() async {
-    final workoutSnapshot = await _workouts.get();
+  // Load workout revisions from Firestore.
+  Future<List<WorkoutRevision>> loadRevisions({
+    QuerySnapshot<Map<String, dynamic>>? snapshot,
+  }) async {
+    final workoutSnapshot = snapshot ?? await _workouts.get();
+
     final allRevisions = <WorkoutRevision>[];
 
     for (final workoutDoc in workoutSnapshot.docs) {
@@ -76,7 +79,14 @@ class WorkoutRepository {
     return allRevisions;
   }
 
-  // Convert a workout into Firestore-compatible data.
+  // Listen for real-time workout changes.
+  Stream<List<WorkoutRevision>> watchRevisions() {
+    return _workouts.snapshots().asyncMap(
+      (snapshot) => loadRevisions(snapshot: snapshot),
+    );
+  }
+
+  // Convert a Workout object into Firestore data.
   Map<String, dynamic> _workoutToMap(Workout workout) {
     return {
       'id': workout.id,
@@ -95,7 +105,7 @@ class WorkoutRepository {
     };
   }
 
-  // Convert Firestore data back into a Workout object.
+  // Convert Firestore data into a Workout object.
   Workout _workoutFromMap(Map<String, dynamic> data) {
     final exercises = <WorkoutExercise>[];
 
