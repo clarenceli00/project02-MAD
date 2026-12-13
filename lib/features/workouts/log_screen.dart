@@ -18,8 +18,8 @@ class LogScreen extends StatefulWidget {
 
   final WorkoutHistory history;
   final ValueChanged<Workout> onWorkoutSaved;
-  final ValueChanged<int> onWorkoutDeleted;
-  final ValueChanged<int> onWorkoutRestored;
+  final Future<bool> Function(int) onWorkoutDeleted;
+  final Future<bool> Function(int) onWorkoutRestored;
   final VoidCallback onNextWorkout;
   final WeightUnit preferredWeightUnit;
 
