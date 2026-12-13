@@ -32,6 +32,7 @@ service firebase.storage {
         ).data.audience == 'everyone';
     }
 
+    // Private workout photos.
     match /workout_photos/{uid}/{workoutId}/{photoId} {
 
       allow get: if isOwner(uid);
@@ -46,6 +47,7 @@ service firebase.storage {
       allow delete: if isOwner(uid);
     }
 
+    // Feed post photos.
     match /post_photos/{uid}/{postId}/image.png {
 
       allow get: if signedIn()
@@ -61,6 +63,26 @@ service firebase.storage {
 
       allow update: if false;
 
+      allow delete: if isOwner(uid);
+    }
+
+    // Private profile photos.
+    match /profile_photos/{uid}/avatar.png {
+
+      // Only the owner can view the profile photo.
+      allow get: if isOwner(uid);
+
+      allow list: if false;
+
+      // Only the owner can upload a profile photo.
+      allow create: if isOwner(uid)
+          && validPhoto();
+
+      // Allow replacing the existing profile photo.
+      allow update: if isOwner(uid)
+          && validPhoto();
+
+      // Only the owner can delete the profile photo.
       allow delete: if isOwner(uid);
     }
   }
