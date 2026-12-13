@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../photos/photos_screen.dart';
 import '../photos/workout_photo.dart';
 import '../workouts/workout.dart';
+import 'profile_repository.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -22,37 +23,152 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  // Firebase Firestore service.
+  final _profileRepository = ProfileRepository();
+
+  // Saved profile information.
   String _bio = '';
   String _goals = '';
   WeightUnit _weightUnit = WeightUnit.lb;
   bool _isPrivate = true;
-  bool _isEditing = false;
   WorkoutPhoto? _photo;
+
+  // Editing states.
+  bool _isEditing = false;
+  bool _isLoadingProfile = true;
+  bool _isSavingProfile = false;
+  String? _errorMessage;
+
+  // Temporary values while editing.
+  late String _draftDisplayName;
+  late String _draftBio;
+  late String _draftGoals;
   late WeightUnit _draftWeightUnit;
   late bool _draftIsPrivate;
-  late String _draftDisplayName;
 
+  @override
+  void initState() {
+    super.initState();
+
+    // Load the saved profile when the screen opens.
+    _loadProfile();
+  }
+
+  // Load profile information from Firestore.
+  Future<void> _loadProfile() async {
+    try {
+      await _profileRepository.createProfileIfMissing();
+
+      final profile = await _profileRepository.loadProfile();
+
+      if (!mounted) return;
+
+      if (profile != null) {
+        setState(() {
+          _bio = profile['bio'] as String? ?? '';
+
+          // Convert the saved list of goals into text.
+          final savedGoals = profile['goalTags'] as List<dynamic>? ?? [];
+
+          _goals = savedGoals.whereType<String>().join(', ');
+
+          _weightUnit = profile['preferredUnits'] == 'kg'
+              ? WeightUnit.kg
+              : WeightUnit.lb;
+
+          _isPrivate = profile['profileVisibility'] != 'public';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Could not load your profile.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingProfile = false;
+        });
+      }
+    }
+  }
+
+  // Open Clarence's existing profile editor.
   void _editProfile() {
     setState(() {
+      _draftDisplayName = widget.displayName;
+      _draftBio = _bio;
+      _draftGoals = _goals;
       _draftWeightUnit = _weightUnit;
       _draftIsPrivate = _isPrivate;
+
+      _errorMessage = null;
       _isEditing = true;
     });
   }
 
-  void _saveProfile() {
+  // Save the profile to Firebase Firestore.
+  Future<void> _saveProfile() async {
+    if (_isSavingProfile) return;
+
     final form = _formKey.currentState!;
+
     if (!form.validate()) return;
 
+    // Save the form fields into temporary variables.
+    form.save();
+
     setState(() {
-      form.save();
-      _weightUnit = _draftWeightUnit;
-      _isPrivate = _draftIsPrivate;
-      _isEditing = false;
+      _isSavingProfile = true;
+      _errorMessage = null;
     });
-    widget.onProfileSaved(_draftDisplayName, _weightUnit);
+
+    try {
+      // Save the profile in Firestore.
+      await _profileRepository.saveProfile(
+        displayName: _draftDisplayName,
+        bio: _draftBio,
+        goals: _draftGoals,
+        preferredUnits: _draftWeightUnit.name,
+        isPrivate: _draftIsPrivate,
+      );
+
+      if (!mounted) return;
+
+      // Update the UI only after Firestore saves successfully.
+      setState(() {
+        _bio = _draftBio;
+        _goals = _draftGoals;
+        _weightUnit = _draftWeightUnit;
+        _isPrivate = _draftIsPrivate;
+        _isEditing = false;
+      });
+
+      // Update the display name and unit in AppShell.
+      widget.onProfileSaved(_draftDisplayName, _weightUnit);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile saved successfully!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      // Keep the editor open if Firestore fails.
+      setState(() {
+        _errorMessage = 'Could not save your profile. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingProfile = false;
+        });
+      }
+    }
   }
 
+  // Keep Clarence's existing photo functionality.
   Future<void> _editPhoto() async {
     final selection = await Navigator.of(context).push<PhotoSelection>(
       MaterialPageRoute(
@@ -62,8 +178,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
+
     if (!mounted || selection == null) return;
-    // TODO: Persist the profile photo through the account service.
+
+    // Photo storage will be implemented separately.
     setState(() => _photo = selection.photo);
   }
 
@@ -72,9 +190,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Sign out?'),
-        content: const Text(
-          'Signing out clears workouts, posts, and profile changes from this preview session.',
-        ),
+        content: const Text('Your saved profile will remain in Firebase.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -87,8 +203,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
+
     if (!mounted || confirmed != true) return;
-    // TODO: Sign out through AuthRepository so AuthGate handles the session.
+
+    // AuthGate handles the session after sign-out.
     widget.onSignOut?.call();
   }
 
@@ -98,17 +216,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: _isEditing ? _buildEditor() : _buildProfile(),
-          ),
+          child: _isLoadingProfile
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: _isEditing ? _buildEditor() : _buildProfile(),
+                ),
         ),
       ),
     );
   }
 
+  // Display the profile.
   Widget _buildProfile() {
     final photo = _photo;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -145,6 +267,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: const Text('Profile visibility'),
           subtitle: Text(_isPrivate ? 'Private' : 'Public'),
         ),
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 12),
+          Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
+        ],
         const SizedBox(height: 16),
         FilledButton(
           onPressed: _editProfile,
@@ -182,27 +308,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
               }
               return null;
             },
-            onSaved: (value) => _draftDisplayName = value!.trim(),
+            onSaved: (value) {
+              _draftDisplayName = value!.trim();
+            },
           ),
           const SizedBox(height: 12),
           TextFormField(
-            initialValue: _bio,
+            initialValue: _draftBio,
             maxLines: 2,
+            maxLength: 500,
             decoration: const InputDecoration(
               labelText: 'Bio',
               border: OutlineInputBorder(),
             ),
-            onSaved: (value) => _bio = value?.trim() ?? '',
+            onSaved: (value) {
+              _draftBio = value?.trim() ?? '';
+            },
           ),
           const SizedBox(height: 16),
           TextFormField(
-            initialValue: _goals,
+            initialValue: _draftGoals,
             maxLines: 2,
             decoration: const InputDecoration(
               labelText: 'Goals',
+              hintText: 'Strength, Consistency, Endurance',
               border: OutlineInputBorder(),
             ),
-            onSaved: (value) => _goals = value?.trim() ?? '',
+            validator: (value) {
+              final goals = (value ?? '')
+                  .split(',')
+                  .map((goal) => goal.trim())
+                  .where((goal) => goal.isNotEmpty)
+                  .toList();
+
+              if (goals.length > 20) {
+                return 'Use 20 goals or fewer.';
+              }
+
+              return null;
+            },
+            onSaved: (value) {
+              _draftGoals = value?.trim() ?? '';
+            },
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<WeightUnit>(
@@ -222,7 +369,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
             onChanged: (unit) {
-              if (unit != null) _draftWeightUnit = unit;
+              if (unit != null) {
+                _draftWeightUnit = unit;
+              }
             },
           ),
           const SizedBox(height: 8),
@@ -230,15 +379,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Private profile'),
             value: _draftIsPrivate,
-            onChanged: (value) => setState(() => _draftIsPrivate = value),
+            onChanged: (value) {
+              setState(() => _draftIsPrivate = value);
+            },
           ),
           const SizedBox(height: 16),
+          if (_errorMessage != null) ...[
+            Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
+            const SizedBox(height: 12),
+          ],
           FilledButton(
-            onPressed: _saveProfile,
-            child: const Text('Save Profile'),
+            onPressed: _isSavingProfile ? null : _saveProfile,
+            child: Text(_isSavingProfile ? 'Saving...' : 'Save Profile'),
           ),
           TextButton(
-            onPressed: () => setState(() => _isEditing = false),
+            onPressed: _isSavingProfile
+                ? null
+                : () {
+                    setState(() => _isEditing = false);
+                  },
             child: const Text('Cancel'),
           ),
         ],
