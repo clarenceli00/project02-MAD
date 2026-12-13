@@ -1,15 +1,12 @@
-// TODO: Configure the Beast Mode MaterialApp, shared theme, and app title.
-// Use AuthGate as the entry point after main.dart initializes Firebase.
 import 'package:flutter/material.dart';
-import '../features/auth/sign_in_screen.dart';
+
+import '../features/auth/auth_gate.dart';
+
 class BeastModeApp extends StatelessWidget {
   const BeastModeApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      title: 'Beast Mode',
-      home: SignInScreen()
-    );
+    return const MaterialApp(title: 'Beast Mode', home: AuthGate());
   }
 }
