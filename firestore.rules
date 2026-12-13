@@ -3,8 +3,80 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+
+    // Check that the user owns this profile.
+    function isOwner(uid) {
+      return request.auth != null
+          && request.auth.uid == uid;
     }
+
+    // Validate the profile fields.
+    function validProfile() {
+      let p = request.resource.data;
+
+      return p.displayName is string
+          && p.displayName.size() > 0
+          && p.displayName.size() <= 40
+          && p.bio is string
+          && p.bio.size() <= 500
+          && p.goalTags is list
+          && p.goalTags.size() <= 20
+          && p.preferredUnits in ['lb', 'kg']
+          && p.profileVisibility in ['private', 'public']
+          && p.createdAt is timestamp
+          && p.updatedAt is timestamp;
+    }
+
+    // Private user profiles.
+    match /users/{uid} {
+
+      // Users can read only their own profile.
+      allow get: if isOwner(uid);
+
+      // Nobody can list every user's profile.
+      allow list: if false;
+
+      // Users can create their own private profile.
+      allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly([
+            'displayName',
+            'bio',
+            'goalTags',
+            'preferredUnits',
+            'profileVisibility',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'displayName',
+            'bio',
+            'goalTags',
+            'preferredUnits',
+            'profileVisibility',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.profileVisibility == 'private'
+          && validProfile();
+
+      // Users can update only editable profile fields.
+      allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly([
+                'displayName',
+                'bio',
+                'goalTags',
+                'preferredUnits',
+                'profileVisibility',
+                'updatedAt'
+              ])
+          && validProfile();
+
+      // Do not allow profile deletion from the app yet.
+      allow delete: if false;
+    }
+
+    // Every other collection remains inaccessible
+    // until we add its own security rules.
   }
 }

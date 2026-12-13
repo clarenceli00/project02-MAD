@@ -12,6 +12,7 @@ import '../features/progress/progress_screen.dart';
 import '../features/workouts/log_screen.dart';
 import '../features/workouts/workout.dart';
 import '../features/workouts/workout_history.dart';
+import '../features/profile/profile_repository.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, this.onSignOut});
@@ -37,11 +38,47 @@ class _AppShellState extends State<AppShell> {
   ];
 
   int _selectedIndex = _feedTabIndex;
-  // TODO: Assign once per account and load the saved profile from Firestore.
   String _displayName = 'Beast ${1000 + Random().nextInt(9000)}';
   WeightUnit _preferredWeightUnit = WeightUnit.lb;
+  final _profileRepository = ProfileRepository();
   final _workoutHistory = WorkoutHistory();
   final _posts = <WorkoutPost>[];
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Load the user's profile when Beast Mode opens.
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      // Create a private profile for new users.
+      await _profileRepository.createProfileIfMissing();
+
+      // Load the saved profile from Firestore.
+      final profile = await _profileRepository.loadProfile();
+
+      if (!mounted || profile == null) return;
+
+      // Update Clarence's existing UI with saved data.
+      setState(() {
+        _displayName = profile['displayName'] as String? ?? _displayName;
+
+        _preferredWeightUnit = profile['preferredUnits'] == 'kg'
+            ? WeightUnit.kg
+            : WeightUnit.lb;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      // Show an error without crashing the application.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load your profile.')),
+      );
+    }
+  }
 
   void _deletePost(WorkoutPost post) {
     if (!_posts.contains(post)) return;
