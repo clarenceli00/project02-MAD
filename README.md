@@ -4,6 +4,11 @@
 **Team:** Clarence Li and Seul An Kim  
 **Repository:** https://github.com/clarenceli00/project02-MAD
 
+## Final demo
+
+- [Watch the Beast Mode demo on YouTube](https://youtu.be/XoC_1dptmVs)
+- [Download the Beast Mode PowerPoint (.pptx)](docs/Beast_Mode_Final_Demo.pptx)
+
 ## Overview
 
 Beast Mode is a Flutter and Firebase fitness-tracking application that combines personal workout records with a social Feed, challenges, progress visualization, and guided next-workout suggestions. Users can log exercises and sets, review and correct previous workouts, share selected information, and track their progress over time.
